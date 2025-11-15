@@ -1155,7 +1155,54 @@ class Dashboard {
             collisionZone: false
         });
 
-        // T+25s: Crisis averted
+        // T+22s: AC759 beginning turn during go-around
+        timeline.push({
+            time: 22,
+            aircraft: [
+                {
+                    id: 'AC759',
+                    callsign: 'AC759',
+                    position: { x: 30, y: -10 },
+                    heading: 340,  // Starting to turn right (from 220° toward north)
+                    runway: '22R',
+                    distance: 0.4,
+                    eta: 0,
+                    status: 'caution',
+                    speed: 145,
+                    altitude: 500,
+                    type: 'A320'
+                },
+                {
+                    id: 'UAL1',
+                    callsign: 'UAL1',
+                    position: { x: 15, y: -100 },
+                    heading: 220,
+                    runway: '22R',
+                    distance: 0.0,
+                    eta: 0,
+                    status: 'safe',
+                    speed: 0,
+                    altitude: 0,
+                    type: 'B737'
+                },
+                {
+                    id: 'UAL2',
+                    callsign: 'UAL2',
+                    position: { x: 15, y: -180 },
+                    heading: 220,
+                    runway: '22R',
+                    distance: 0.0,
+                    eta: 0,
+                    status: 'safe',
+                    speed: 0,
+                    altitude: 0,
+                    type: 'B739'
+                }
+            ],
+            riskScore: 65
+        });
+
+        // T+25s: Crisis averted - AC759 completing turn
         timeline.push({
             time: 25,
             transmission: {
@@ -1170,10 +1217,10 @@ class Dashboard {
                 {
                     id: 'AC759',
                     callsign: 'AC759',
-                    position: { x: 0, y: 100 },
-                    heading: 40,
+                    position: { x: 20, y: 60 },  // Moved to reflect gradual turn
+                    heading: 20,  // Intermediate heading (gradual turn, not instant 180° flip)
                     runway: '22R',
-                    distance: 1.0,
+                    distance: 0.6,
                     eta: 0,
                     status: 'safe',
                     speed: 150,
