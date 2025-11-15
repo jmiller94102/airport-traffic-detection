@@ -51,7 +51,7 @@ class RunwayView {
         this.consensusRunway = null;
 
         // Zoom and scale (nautical miles)
-        this.zoomLevel = 5; // 5 NM radius
+        this.zoomLevel = 2; // 2 NM radius (tighter zoom for better airport detail)
         this.pixelsPerNM = 100; // Adjust based on zoom
         this.basePixelsPerNM = null; // Will be set in resize()
 
@@ -494,7 +494,7 @@ class RunwayView {
      * @private
      */
     _drawCollisionZone() {
-        const radius = 0.5 * this.pixelsPerNM; // 0.5 NM collision zone
+        const radius = 1.5 * this.pixelsPerNM; // 1.5 NM collision zone (covers airport runways and taxiways)
         const scale = this._getScaleFactor();
         const x = this.collisionPoint ? this.centerX + this.collisionPoint.x * scale : this.centerX;
         const y = this.collisionPoint ? this.centerY + this.collisionPoint.y * scale : this.centerY;

@@ -1354,8 +1354,8 @@ class Dashboard {
             aircraft: [{
                 id: 'C123',
                 callsign: 'C123',
-                position: { x: 0, y: 200 },
-                heading: 0,
+                position: { x: -180, y: 430 },  // 10 NM south-southwest (heading toward 04L at 040°)
+                heading: 40,  // Runway 04L heading
                 runway: '04L',
                 distance: 10,
                 eta: 180,
@@ -1381,8 +1381,8 @@ class Dashboard {
                 {
                     id: 'C123',
                     callsign: 'C123',
-                    position: { x: -50, y: 150 },
-                    heading: 0,
+                    position: { x: -130, y: 310 },  // Closer, still on approach
+                    heading: 40,
                     runway: '04L',
                     distance: 7,
                     eta: 150,
@@ -1394,8 +1394,8 @@ class Dashboard {
                 {
                     id: 'PA456',
                     callsign: 'PA456',
-                    position: { x: -200, y: -100 },
-                    heading: 90,
+                    position: { x: 200, y: 100 },  // Downwind for 04L (parallel, east of runway)
+                    heading: 220,  // Flying downwind (opposite of runway heading)
                     runway: '04L',
                     distance: 5,
                     eta: 120,
@@ -1441,7 +1441,7 @@ class Dashboard {
                 {
                     id: 'C123',
                     callsign: 'C123',
-                    position: { x: -80, y: 100 },
+                    position: { x: -80, y: 190 },  // On final for 04L
                     heading: 40,
                     runway: '04L',
                     distance: 4,
@@ -1454,8 +1454,8 @@ class Dashboard {
                 {
                     id: 'PA456',
                     callsign: 'PA456',
-                    position: { x: -150, y: -50 },
-                    heading: 40,
+                    position: { x: 100, y: 50 },  // Turning base to final for 04L
+                    heading: 340,  // Turning from downwind to final
                     runway: '04L',
                     distance: 3,
                     eta: 60,
@@ -1467,7 +1467,7 @@ class Dashboard {
                 {
                     id: 'CJ789',
                     callsign: 'CJ789',
-                    position: { x: 400, y: -400 },
+                    position: { x: 360, y: -340 },  // Northeast, approaching for 22R (opposite!)
                     heading: 220,
                     runway: '22R',
                     distance: 8,
@@ -1495,7 +1495,7 @@ class Dashboard {
                 {
                     id: 'C123',
                     callsign: 'C123',
-                    position: { x: -100, y: 50 },
+                    position: { x: -50, y: 120 },  // Short final for 04L
                     heading: 40,
                     runway: '04L',
                     distance: 2,
@@ -1508,7 +1508,7 @@ class Dashboard {
                 {
                     id: 'PA456',
                     callsign: 'PA456',
-                    position: { x: -50, y: 0 },
+                    position: { x: -20, y: 50 },  // Very short final for 04L
                     heading: 40,
                     runway: '04L',
                     distance: 1,
@@ -1521,8 +1521,8 @@ class Dashboard {
                 {
                     id: 'CJ789',
                     callsign: 'CJ789',
-                    position: { x: 200, y: -200 },
-                    heading: 90,
+                    position: { x: 200, y: -100 },  // Circling to join pattern for 04L
+                    heading: 90,  // Heading east to join crosswind
                     runway: '04L',
                     distance: 5,
                     eta: 180,
