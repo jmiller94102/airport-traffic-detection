@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scenario Test</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: #0a0a0a;
+            color: #fff;
+            font-family: 'Courier New', monospace;
+        }
+        #test-log {
+            background: #1a1a1a;
+            border: 1px solid #333;
+            padding: 15px;
+            height: 400px;
+            overflow-y: auto;
+            margin-top: 20px;
+        }
+        .log-entry {
+            margin: 5px 0;
+            padding: 5px;
+            border-left: 3px solid #4ade80;
+        }
+        .log-error {
+            border-left-color: #ef4444;
+        }
+        button {
+            background: #4ade80;
+            color: #000;
+            border: none;
+            padding: 10px 20px;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            margin-right: 10px;
+        }
+        button:hover {
+            background: #22c55e;
+        }
+    </style>
+</head>
+<body>
+    <h1>Dashboard Scenario Test</h1>
+    <button id="test-init">Test Dashboard Init</button>
+    <button id="test-scenario">Test SFO 2017 Scenario</button>
+    <button id="clear-log">Clear Log</button>
+
+    <div id="test-log"></div>
+
+    <script>
+        const logDiv = document.getElementById('test-log');
+
+        function log(message, isError = false) {
+            const entry = document.createElement('div');
+            entry.className = isError ? 'log-entry log-error' : 'log-entry';
+            entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            logDiv.appendChild(entry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+
+            if (isError) {
+                console.error(message);
+            } else {
+                console.log(message);
+            }
+        }
+
+        // Override console methods to capture logs
+        const originalLog = console.log;
+        const originalError = console.error;
+
+        console.log = function(...args) {
+            originalLog.apply(console, args);
+            log(args.join(' '));
+        };
+
+        console.error = function(...args) {
+            originalError.apply(console, args);
+            log(args.join(' '), true);
+        };
+
+        // Test initialization
+        document.getElementById('test-init').addEventListener('click', () => {
+            log('Testing Dashboard class existence...');
+
+            if (typeof Dashboard === 'undefined') {
+                log('ERROR: Dashboard class not found!', true);
+                log('Loading dashboard.js...', false);
+
+                const script = document.createElement('script');
+                script.src = 'js/dashboard.js';
+                script.onload = () => log('dashboard.js loaded');
+                script.onerror = () => log('Failed to load dashboard.js', true);
+                document.body.appendChild(script);
+            } else {
+                log('Dashboard class found!');
+            }
+        });
+
+        // Test scenario
+        document.getElementById('test-scenario').addEventListener('click', async () => {
+            log('Testing SFO 2017 Scenario...');
+
+            if (typeof Dashboard === 'undefined') {
+                log('ERROR: Dashboard class not loaded. Click "Test Dashboard Init" first.', true);
+                return;
+            }
+
+            // Create a minimal mock environment
+            log('Creating mock DOM elements...');
+
+            const mockElements = {
+                'connection-status': 'DISCONNECTED',
+                'airport-code': 'TEST',
+                'active-aircraft': '0',
+                'risk-score-value': '0',
+                'risk-status': 'NOMINAL',
+                'risk-description': 'All systems normal',
+                'communication-monitor': '',
+                'pattern-list': '',
+                'runway-canvas': true,
+                'risk-meter-canvas': true,
+                'connect-backend': true,
+                'run-scenario': true,
+                'clear-state': true,
+                'toggle-ctaf': true,
+                'airport-select': 'KBOS',
+                'demo-scenario': 'sfo_2017',
+                'zoom-in': true,
+                'zoom-out': true,
+                'zoom-level': '5 NM'
+            };
+
+            Object.keys(mockElements).forEach(id => {
+                if (!document.getElementById(id)) {
+                    const elem = document.createElement('div');
+                    elem.id = id;
+                    if (id.includes('canvas')) {
+                        const canvas = document.createElement('canvas');
+                        canvas.id = id;
+                        canvas.width = 800;
+                        canvas.height = 600;
+                        document.body.appendChild(canvas);
+                        log(`Created canvas: ${id}`);
+                    } else if (typeof mockElements[id] === 'boolean') {
+                        const btn = document.createElement('button');
+                        btn.id = id;
+                        document.body.appendChild(btn);
+                        log(`Created button: ${id}`);
+                    } else {
+                        elem.textContent = mockElements[id];
+                        document.body.appendChild(elem);
+                        log(`Created element: ${id}`);
+                    }
+                }
+            });
+
+            log('Mock environment created');
+
+            try {
+                log('Instantiating Dashboard...');
+                const dashboard = new Dashboard();
+
+                log('Waiting 1 second for initialization...');
+                await new Promise(resolve => setTimeout(resolve, 1000));
+
+                log('Running SFO 2017 scenario...');
+                await dashboard.runDemoScenario('sfo_2017');
+
+                log('Scenario completed successfully!');
+            } catch (error) {
+                log(`ERROR: ${error.message}`, true);
+                log(`Stack: ${error.stack}`, true);
+            }
+        });
+
+        // Clear log
+        document.getElementById('clear-log').addEventListener('click', () => {
+            logDiv.innerHTML = '';
+            log('Log cleared');
+        });
+
+        log('Test page loaded. Click buttons to run tests.');
+    </script>
+</body>
+</html>

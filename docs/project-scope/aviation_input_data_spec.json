@@ -1,0 +1,416 @@
+{
+  "aviation_safety_monitor_input_data": {
+    "description": "Complete specification of all input data tables and structures needed for aviation catastrophic communication detection system",
+    
+    "1_radio_transcript_feed": {
+      "description": "Real-time or batch radio transmission data",
+      "data_structure": {
+        "timestamp": "ISO 8601 datetime string",
+        "frequency": "Radio frequency (e.g., '122.8', '120.9')",
+        "airport_code": "ICAO airport identifier (e.g., 'KSMF', 'KPAO')",
+        "transmission": "Raw transcript text",
+        "audio_quality": "clear | garbled | blocked | static",
+        "speaker_type": "pilot | atc | ground | unknown",
+        "transmission_id": "Unique identifier for tracking"
+      },
+      "sample_data": [
+        {
+          "timestamp": "2024-11-12T14:32:15Z",
+          "frequency": "122.8",
+          "airport_code": "KSMF",
+          "transmission": "Cessna 123, 10 miles south, inbound runway 09",
+          "audio_quality": "clear",
+          "speaker_type": "pilot",
+          "transmission_id": "tx_001"
+        },
+        {
+          "timestamp": "2024-11-12T14:33:42Z", 
+          "frequency": "122.8",
+          "airport_code": "KSMF",
+          "transmission": "Citation 456, straight-in runway 27",
+          "audio_quality": "garbled",
+          "speaker_type": "pilot",
+          "transmission_id": "tx_002"
+        },
+        {
+          "timestamp": "2024-11-12T14:34:18Z",
+          "frequency": "122.8", 
+          "airport_code": "KSMF",
+          "transmission": "Cherokee 789, turning base runway 09",
+          "audio_quality": "clear",
+          "speaker_type": "pilot",
+          "transmission_id": "tx_003"
+        }
+      ]
+    },
+
+    "2_airport_configuration_database": {
+      "description": "Static database of airport runway configurations and operational parameters",
+      "data_structure": {
+        "airport_code": "ICAO identifier",
+        "airport_name": "Full airport name", 
+        "tower_controlled": "boolean - true if has control tower",
+        "ctaf_frequency": "Common Traffic Advisory Frequency for non-towered",
+        "tower_frequency": "Tower frequency if controlled",
+        "ground_frequency": "Ground control frequency if applicable",
+        "runways": "Object containing runway configuration data",
+        "timezone": "Airport timezone for temporal analysis"
+      },
+      "sample_airports": {
+        "KSMF": {
+          "airport_code": "KSMF", 
+          "airport_name": "Smithfield Regional Airport",
+          "tower_controlled": false,
+          "ctaf_frequency": "122.8",
+          "tower_frequency": null,
+          "ground_frequency": null,
+          "timezone": "America/New_York",
+          "runways": {
+            "09": {
+              "magnetic_heading": 090,
+              "opposite_runway": "27",
+              "parallel_runways": [],
+              "intersecting_runways": ["16", "34"],
+              "length_feet": 5000,
+              "surface": "asphalt"
+            },
+            "27": {
+              "magnetic_heading": 270,
+              "opposite_runway": "09", 
+              "parallel_runways": [],
+              "intersecting_runways": ["16", "34"],
+              "length_feet": 5000,
+              "surface": "asphalt"
+            },
+            "16": {
+              "magnetic_heading": 160,
+              "opposite_runway": "34",
+              "parallel_runways": [],
+              "intersecting_runways": ["09", "27"],
+              "length_feet": 3200,
+              "surface": "asphalt"
+            },
+            "34": {
+              "magnetic_heading": 340,
+              "opposite_runway": "16",
+              "parallel_runways": [],
+              "intersecting_runways": ["09", "27"],
+              "length_feet": 3200,
+              "surface": "asphalt"
+            }
+          }
+        },
+        "KPAO": {
+          "airport_code": "KPAO",
+          "airport_name": "Palo Alto Airport", 
+          "tower_controlled": true,
+          "ctaf_frequency": null,
+          "tower_frequency": "118.6",
+          "ground_frequency": "121.9",
+          "timezone": "America/Los_Angeles",
+          "runways": {
+            "13": {
+              "magnetic_heading": 130,
+              "opposite_runway": "31",
+              "parallel_runways": [],
+              "intersecting_runways": [],
+              "length_feet": 2443,
+              "surface": "asphalt"
+            },
+            "31": {
+              "magnetic_heading": 310,
+              "opposite_runway": "13",
+              "parallel_runways": [],
+              "intersecting_runways": [], 
+              "length_feet": 2443,
+              "surface": "asphalt"
+            }
+          }
+        }
+      }
+    },
+
+    "3_aircraft_performance_database": {
+      "description": "Aircraft type performance characteristics for timing predictions",
+      "data_structure": {
+        "aircraft_type": "Aircraft model/category",
+        "approach_speed_knots": "Typical approach speed",
+        "pattern_time_minutes": "Time for complete traffic pattern",
+        "final_approach_time_minutes": "Time from 3-mile final to runway",
+        "taxi_speed_knots": "Ground taxi speed",
+        "category": "Aircraft category (light, turboprop, jet, heavy)"
+      },
+      "aircraft_types": {
+        "cessna": {
+          "aircraft_type": "Cessna (172, 182, etc)",
+          "approach_speed_knots": 75,
+          "pattern_time_minutes": 8,
+          "final_approach_time_minutes": 3,
+          "taxi_speed_knots": 15,
+          "category": "light"
+        },
+        "piper": {
+          "aircraft_type": "Piper (Cherokee, Archer, etc)",
+          "approach_speed_knots": 70,
+          "pattern_time_minutes": 9, 
+          "final_approach_time_minutes": 3.5,
+          "taxi_speed_knots": 12,
+          "category": "light"
+        },
+        "citation": {
+          "aircraft_type": "Citation series jets",
+          "approach_speed_knots": 130,
+          "pattern_time_minutes": 5,
+          "final_approach_time_minutes": 2,
+          "taxi_speed_knots": 20,
+          "category": "jet"
+        },
+        "king_air": {
+          "aircraft_type": "King Air turboprops", 
+          "approach_speed_knots": 110,
+          "pattern_time_minutes": 6,
+          "final_approach_time_minutes": 2.5,
+          "taxi_speed_knots": 18,
+          "category": "turboprop"
+        },
+        "commercial": {
+          "aircraft_type": "Commercial aircraft (737, A320, etc)",
+          "approach_speed_knots": 150,
+          "pattern_time_minutes": 4,
+          "final_approach_time_minutes": 1.5, 
+          "taxi_speed_knots": 25,
+          "category": "heavy"
+        }
+      }
+    },
+
+    "4_faa_phraseology_patterns": {
+      "description": "Standard FAA phraseology patterns for parsing critical information",
+      
+      "position_reports": {
+        "distance_bearing": [
+          "r(\\d+) miles? (north|south|east|west)",
+          "r(\\d+) (north|south|east|west)",
+          "r(\\d+) out"
+        ],
+        "pattern_positions": [
+          "r(entering|joining) (left|right)? ?traffic",
+          "r(turning|on) (crosswind|downwind|base|final)", 
+          "r(midfield|abeam|opposite) downwind",
+          "r(short|long|straight.?in) final"
+        ],
+        "specific_distances": [
+          "r(\\d+).mile final",
+          "r(\\d+) miles? out",
+          "r(\\d+) from the field"
+        ]
+      },
+
+      "runway_operations": {
+        "runway_assignments": [
+          "rrunway (\\d+[LRC]?)",
+          "rlanding runway (\\d+[LRC]?)",
+          "rinbound runway (\\d+[LRC]?)"
+        ],
+        "critical_clearances": [
+          "rcleared (to land|for takeoff)",
+          "rhold short (runway )?([\\d]+[LRC]?)",
+          "rline up and wait",
+          "rcross runway ([\\d]+[LRC]?)"
+        ],
+        "emergency_instructions": [
+          "rgo around",
+          "rimmediate",
+          "rtraffic alert",
+          "rstop (all|immediately)"
+        ]
+      },
+
+      "communication_quality_indicators": {
+        "blocked_transmission": [
+          "r\\[static\\]",
+          "r\\[blocked\\]", 
+          "r\\[garbled\\]",
+          "rsay again",
+          "rrepeat",
+          "runable (to copy|copy)"
+        ],
+        "readback_confirmations": [
+          "rrogr",
+          "raffirmative", 
+          "rwilco",
+          "rcopied"
+        ]
+      },
+
+      "aircraft_identification": {
+        "callsign_patterns": [
+          "r(cessna|piper|citation|king air|beech) (\\d+)",
+          "r(N\\d+[A-Z]*)",
+          "r(southwest|delta|american|united) (\\d+)",
+          "r([A-Z]{3}\\d+)"
+        ],
+        "aircraft_type_indicators": [
+          "rcessna",
+          "rpiper", 
+          "rcitation",
+          "rking air",
+          "rbeechcraft",
+          "rmooney"
+        ]
+      }
+    },
+
+    "5_catastrophic_pattern_definitions": {
+      "description": "Patterns that indicate high collision risk",
+      
+      "pattern_library": {
+        "opposite_runway_operations": {
+          "description": "Aircraft using opposite ends of same runway",
+          "detection_logic": "runway_1 == opposite_of(runway_2)",
+          "risk_score": 95,
+          "time_window_seconds": 600,
+          "required_elements": ["multiple_aircraft", "same_runway_opposite_ends"],
+          "alert_message": "CRITICAL: Head-on collision risk - opposite runway operations detected"
+        },
+        
+        "missing_critical_readback": {
+          "description": "Pilot fails to acknowledge critical ATC instruction",
+          "detection_logic": "critical_instruction_given AND no_acknowledgment_within_30_seconds",
+          "risk_score": 60,
+          "time_window_seconds": 30,
+          "required_elements": ["atc_instruction", "no_pilot_response"],
+          "alert_message": "WARNING: Critical instruction not acknowledged"
+        },
+
+        "runway_incursion_sequence": {
+          "description": "Aircraft cleared onto occupied runway",
+          "detection_logic": "runway_occupied AND aircraft_cleared_same_runway",
+          "risk_score": 90,
+          "time_window_seconds": 300, 
+          "required_elements": ["runway_occupation", "conflicting_clearance"],
+          "alert_message": "EMERGENCY: Runway incursion imminent"
+        },
+
+        "ctaf_communication_breakdown": {
+          "description": "Multiple aircraft, poor communication quality",
+          "detection_logic": "aircraft_count > 2 AND blocked_transmissions > 1",
+          "risk_score": 75,
+          "time_window_seconds": 180,
+          "required_elements": ["multiple_aircraft", "communication_issues"],
+          "alert_message": "CAUTION: Communication breakdown with multiple aircraft"
+        },
+
+        "convergence_without_coordination": {
+          "description": "Multiple aircraft approaching same point without coordination", 
+          "detection_logic": "same_runway_target AND overlapping_eta AND no_sequencing",
+          "risk_score": 80,
+          "time_window_seconds": 300,
+          "required_elements": ["temporal_convergence", "no_coordination"],
+          "alert_message": "ALERT: Multiple aircraft converging - coordination required"
+        }
+      }
+    },
+
+    "6_sample_test_scenarios": {
+      "description": "Complete scenarios for testing and demo purposes",
+      
+      "scenario_1_opposite_runway_ctaf": {
+        "airport": "KSMF",
+        "scenario_name": "CTAF Opposite Runway Collision",
+        "description": "Three aircraft converging on opposite runways at non-towered airport",
+        "timeline": [
+          {
+            "time_offset_seconds": 0,
+            "transmission": "Smithfield traffic, Cessna 456, 10 miles south, inbound runway 09, Smithfield",
+            "speaker": "N456",
+            "expected_risk": 15
+          },
+          {
+            "time_offset_seconds": 60,
+            "transmission": "[static] Smithfield traffic, Citation straight-in runway 27 [garbled]",
+            "speaker": "Citation",
+            "expected_risk": 45
+          },
+          {
+            "time_offset_seconds": 120, 
+            "transmission": "Smithfield traffic, Cherokee 789 turning base runway 09, Smithfield",
+            "speaker": "N789",
+            "expected_risk": 70
+          },
+          {
+            "time_offset_seconds": 180,
+            "transmission": "Smithfield traffic, Cessna 456 turning final runway 09",
+            "speaker": "N456", 
+            "expected_risk": 95
+          }
+        ],
+        "expected_alerts": [
+          "Opposite runway operations detected at 60 seconds",
+          "Critical convergence risk at 180 seconds",
+          "Emergency go-around recommended"
+        ]
+      },
+
+      "scenario_2_tower_readback_failure": {
+        "airport": "KPAO",
+        "scenario_name": "ATC Readback Failure Leading to Incursion",
+        "description": "Pilot misses critical hold-short instruction",
+        "timeline": [
+          {
+            "time_offset_seconds": 0,
+            "transmission": "Piper 123, taxi runway 31 via Alpha, hold short runway 13",
+            "speaker": "ATC",
+            "expected_risk": 10
+          },
+          {
+            "time_offset_seconds": 15,
+            "transmission": "Taxi runway 31 via Alpha, Piper 123",
+            "speaker": "N123", 
+            "expected_risk": 40
+          },
+          {
+            "time_offset_seconds": 45,
+            "transmission": "Citation 789, runway 13, cleared to land",
+            "speaker": "ATC",
+            "expected_risk": 65
+          },
+          {
+            "time_offset_seconds": 90,
+            "transmission": "Piper 123, say intentions",
+            "speaker": "ATC",
+            "expected_risk": 85
+          }
+        ],
+        "expected_alerts": [
+          "Missing hold-short readback at 15 seconds",
+          "Potential runway incursion at 45 seconds",
+          "Critical intervention required at 90 seconds"
+        ]
+      }
+    },
+
+    "7_implementation_notes": {
+      "database_requirements": [
+        "Airport configuration data can be static JSON files",
+        "Aircraft performance data rarely changes - static lookup table",
+        "FAA phraseology patterns are regex-based for fast matching",
+        "Radio transcript feed needs real-time ingestion capability"
+      ],
+      
+      "data_sources": [
+        "FAA Airport Facility Directory for runway configurations",
+        "Aircraft flight manuals for performance characteristics", 
+        "FAA Pilot/Controller Glossary for standard phraseology",
+        "NTSB accident reports for historical pattern validation"
+      ],
+
+      "scaling_considerations": [
+        "Single airport prototype: All data can be in-memory",
+        "Multi-airport deployment: Redis/database for shared state",
+        "High-traffic environments: Event streaming architecture",
+        "Historical analysis: Time-series database for pattern learning"
+      ]
+    }
+  }
+}

@@ -1,0 +1,1794 @@
+/**
+ * Main Dashboard Controller
+ * Orchestrates all components and handles demo scenarios
+ */
+
+class Dashboard {
+    constructor() {
+        this.runwayView = null;
+        this.transmissions = [];
+        this.patterns = [];
+        this.airspaceState = null;
+        this.riskScore = 0;
+        this.timelineData = [];
+        this.demoRunning = false;
+        this.playbackState = {
+            playing: false,
+            currentTime: 0,
+            duration: 0,
+            speed: 1,
+            scenarioData: []
+        };
+        this.playbackInterval = null;
+
+        // DOM elements
+        this.connectionStatus = document.getElementById('connection-status');
+        this.airportCode = document.getElementById('airport-code');
+        this.activeAircraft = document.getElementById('active-aircraft');
+        this.riskScoreValue = document.getElementById('risk-score-value');
+        this.riskStatus = document.getElementById('risk-status');
+        this.riskDescription = document.getElementById('risk-description');
+        this.communicationMonitor = document.getElementById('communication-monitor');
+        this.patternList = document.getElementById('pattern-list');
+
+        this._init();
+    }
+
+    /**
+     * Initialize dashboard
+     * @private
+     */
+    _init() {
+        // Initialize runway view
+        this.runwayView = new RunwayView('runway-canvas');
+
+        // Initialize risk meter
+        this._initRiskMeter();
+
+        // Set up WebSocket callbacks
+        this._setupWebSocketCallbacks();
+
+        // Set up control panel
+        this._setupControlPanel();
+
+        // Set up zoom controls
+        this._setupZoomControls();
+
+        // Set up playback controls
+        this._setupPlaybackControls();
+
+        // Set up window resize handler
+        window.addEventListener('resize', () => {
+            this.runwayView.resize();
+            this._drawRiskMeter();
+        });
+
+        console.log('Dashboard initialized');
+    }
+
+    /**
+     * Setup zoom controls
+     * @private
+     */
+    _setupZoomControls() {
+        const zoomIn = document.getElementById('zoom-in');
+        const zoomOut = document.getElementById('zoom-out');
+
+        if (zoomIn) {
+            zoomIn.addEventListener('click', () => {
+                const newZoom = Math.max(2, this.runwayView.zoomLevel - 1);
+                this.runwayView.setZoom(newZoom);
+            });
+        }
+
+        if (zoomOut) {
+            zoomOut.addEventListener('click', () => {
+                const newZoom = Math.min(10, this.runwayView.zoomLevel + 1);
+                this.runwayView.setZoom(newZoom);
+            });
+        }
+    }
+
+    /**
+     * Setup playback controls
+     * @private
+     */
+    _setupPlaybackControls() {
+        const playBtn = document.getElementById('playback-play');
+        const slider = document.getElementById('playback-slider');
+        const speedSelect = document.getElementById('playback-speed');
+        const timeDisplay = document.getElementById('playback-time');
+
+        if (playBtn) {
+            playBtn.addEventListener('click', () => {
+                this.playbackState.playing = !this.playbackState.playing;
+
+                if (this.playbackState.playing) {
+                    playBtn.textContent = '⏸';
+                    playBtn.classList.add('playing');
+                    this._startPlayback();
+                } else {
+                    playBtn.textContent = '▶';
+                    playBtn.classList.remove('playing');
+                    this._pausePlayback();
+                }
+            });
+        }
+
+        if (slider) {
+            slider.addEventListener('input', (e) => {
+                const percent = e.target.value / 100;
+                this.playbackState.currentTime = percent * this.playbackState.duration;
+                this._updatePlaybackTime();
+                this._scrubToTime(this.playbackState.currentTime);
+            });
+        }
+
+        if (speedSelect) {
+            speedSelect.addEventListener('change', (e) => {
+                this.playbackState.speed = parseFloat(e.target.value);
+            });
+        }
+    }
+
+    /**
+     * Start playback
+     * @private
+     */
+    _startPlayback() {
+        if (this.playbackInterval) {
+            clearInterval(this.playbackInterval);
+        }
+
+        this.playbackInterval = setInterval(() => {
+            this.playbackState.currentTime += 0.1 * this.playbackState.speed;
+
+            if (this.playbackState.currentTime >= this.playbackState.duration) {
+                this.playbackState.currentTime = this.playbackState.duration;
+                this._pausePlayback();
+                const playBtn = document.getElementById('playback-play');
+                if (playBtn) {
+                    playBtn.textContent = '▶';
+                    playBtn.classList.remove('playing');
+                }
+            }
+
+            this._updatePlaybackTime();
+            this._updatePlaybackSlider();
+            this._scrubToTime(this.playbackState.currentTime);
+        }, 100);
+    }
+
+    /**
+     * Pause playback
+     * @private
+     */
+    _pausePlayback() {
+        if (this.playbackInterval) {
+            clearInterval(this.playbackInterval);
+            this.playbackInterval = null;
+        }
+    }
+
+    /**
+     * Update playback time display
+     * @private
+     */
+    _updatePlaybackTime() {
+        const timeDisplay = document.getElementById('playback-time');
+        if (timeDisplay) {
+            const current = this._formatTime(this.playbackState.currentTime);
+            const total = this._formatTime(this.playbackState.duration);
+            timeDisplay.textContent = `${current} / ${total}`;
+        }
+    }
+
+    /**
+     * Update playback slider position
+     * @private
+     */
+    _updatePlaybackSlider() {
+        const slider = document.getElementById('playback-slider');
+        if (slider && this.playbackState.duration > 0) {
+            const percent = (this.playbackState.currentTime / this.playbackState.duration) * 100;
+            slider.value = percent;
+        }
+    }
+
+    /**
+     * Format time in MM:SS
+     * @private
+     */
+    _formatTime(seconds) {
+        const mins = Math.floor(seconds / 60);
+        const secs = Math.floor(seconds % 60);
+        return `${mins}:${secs.toString().padStart(2, '0')}`;
+    }
+
+    /**
+     * Scrub to specific time in scenario
+     * @private
+     */
+    _scrubToTime(time) {
+        if (!this.playbackState.scenarioData || this.playbackState.scenarioData.length === 0) {
+            return;
+        }
+
+        // Find all events up to this time and apply them
+        const eventsToApply = this.playbackState.scenarioData.filter(e => e.time <= time);
+
+        if (eventsToApply.length === 0) {
+            return;
+        }
+
+        // Get the most recent state for each type of update
+        let latestAircraft = null;
+        let latestRiskScore = null;
+        let latestTransmissions = [];
+        let latestPatterns = [];
+        let latestAlerts = [];
+        let latestCollisionZone = null;
+
+        eventsToApply.forEach(event => {
+            if (event.aircraft) latestAircraft = event.aircraft;
+            if (event.riskScore !== undefined) latestRiskScore = event.riskScore;
+            if (event.transmission) latestTransmissions.push(event.transmission);
+            if (event.pattern) latestPatterns.push(event.pattern);
+            if (event.alert) latestAlerts.push(event.alert);
+            if (event.collisionZone !== undefined) latestCollisionZone = event.collisionZone;
+        });
+
+        // Apply the updates
+        if (latestAircraft) {
+            this.runwayView.updateAircraft(latestAircraft);
+        }
+        if (latestRiskScore !== null) {
+            this.updateRiskScore(latestRiskScore);
+        }
+        if (latestCollisionZone !== null) {
+            this.runwayView.setCollisionZone(latestCollisionZone);
+        }
+
+        // Handle CTAF mode if present in events
+        const ctafModeEvent = eventsToApply.find(e => e.ctafMode);
+        if (ctafModeEvent && ctafModeEvent.ctafMode) {
+            const toggleBtn = document.getElementById('toggle-ctaf');
+            if (toggleBtn && ctafModeEvent.ctafMode.enabled) {
+                toggleBtn.classList.add('active');
+                this.runwayView.setCTAFMode(true, ctafModeEvent.ctafMode.activeRunway);
+            } else if (toggleBtn) {
+                toggleBtn.classList.remove('active');
+                this.runwayView.setCTAFMode(false);
+            }
+        }
+
+        // Clear and re-add transmissions and patterns (simplified - just show latest few)
+        this.transmissions = latestTransmissions.slice(-10);
+        this.patterns = latestPatterns.slice(-5);
+
+        // Clear and re-add alerts
+        alertHandler.clearAlerts();
+        latestAlerts.forEach(alert => alertHandler.addAlert(alert));
+
+        this._renderTransmissions();
+        this._renderPatterns();
+    }
+
+    /**
+     * Initialize risk meter canvas
+     * @private
+     */
+    _initRiskMeter() {
+        this.riskMeterCanvas = document.getElementById('risk-meter');
+        this.riskMeterCtx = this.riskMeterCanvas.getContext('2d');
+        this._drawRiskMeter();
+    }
+
+    /**
+     * Draw risk meter gauge (compact version for sidebar)
+     * @private
+     */
+    _drawRiskMeter() {
+        const ctx = this.riskMeterCtx;
+        const canvas = this.riskMeterCanvas;
+        const centerX = canvas.width / 2;
+        const centerY = canvas.height - 15;
+        const radius = 70;
+
+        // Clear canvas
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw background arc
+        ctx.strokeStyle = '#374151';
+        ctx.lineWidth = 25;
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, radius, Math.PI, 2 * Math.PI);
+        ctx.stroke();
+
+        // Draw risk level arc
+        const riskAngle = Math.PI + (this.riskScore / 100) * Math.PI;
+
+        // Color based on risk level
+        let color = '#10b981'; // Green
+        if (this.riskScore >= 70) color = '#ef4444'; // Red
+        else if (this.riskScore >= 40) color = '#f59e0b'; // Orange
+        else if (this.riskScore >= 20) color = '#eab308'; // Yellow
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 25;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, radius, Math.PI, riskAngle);
+        ctx.stroke();
+
+        // Draw tick marks
+        ctx.strokeStyle = '#9ca3af';
+        ctx.lineWidth = 2;
+        for (let i = 0; i <= 10; i++) {
+            const angle = Math.PI + (i / 10) * Math.PI;
+            const innerRadius = radius - 30;
+            const outerRadius = radius - 15;
+            const x1 = centerX + Math.cos(angle) * innerRadius;
+            const y1 = centerY + Math.sin(angle) * innerRadius;
+            const x2 = centerX + Math.cos(angle) * outerRadius;
+            const y2 = centerY + Math.sin(angle) * outerRadius;
+
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+        }
+
+        // Draw labels
+        ctx.font = '12px Courier New';
+        ctx.fillStyle = '#9ca3af';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        const labels = [0, 25, 50, 75, 100];
+        labels.forEach(label => {
+            const angle = Math.PI + (label / 100) * Math.PI;
+            const labelRadius = radius - 45;
+            const x = centerX + Math.cos(angle) * labelRadius;
+            const y = centerY + Math.sin(angle) * labelRadius;
+            ctx.fillText(label.toString(), x, y);
+        });
+    }
+
+    /**
+     * Initialize timeline canvas
+     * @private
+     */
+    _initTimeline() {
+        this.timelineCanvas = document.getElementById('timeline-canvas');
+        this.timelineCtx = this.timelineCanvas.getContext('2d');
+        this._drawTimeline();
+
+        // Timeline controls
+        document.getElementById('timeline-play').addEventListener('click', () => {
+            console.log('Play timeline');
+        });
+
+        document.getElementById('timeline-pause').addEventListener('click', () => {
+            console.log('Pause timeline');
+        });
+
+        document.getElementById('timeline-reset').addEventListener('click', () => {
+            this.timelineData = [];
+            this._drawTimeline();
+        });
+
+        const speedSlider = document.getElementById('timeline-speed');
+        speedSlider.addEventListener('input', (e) => {
+            document.getElementById('speed-value').textContent = `${e.target.value}x`;
+        });
+    }
+
+    /**
+     * Draw timeline
+     * @private
+     */
+    _drawTimeline() {
+        const ctx = this.timelineCtx;
+        const canvas = this.timelineCanvas;
+        const width = canvas.width;
+        const height = canvas.height;
+
+        // Clear canvas
+        ctx.clearRect(0, 0, width, height);
+
+        // Draw background
+        ctx.fillStyle = '#0a0a0a';
+        ctx.fillRect(0, 0, width, height);
+
+        // Draw time axis
+        ctx.strokeStyle = '#374151';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(50, height - 30);
+        ctx.lineTo(width - 50, height - 30);
+        ctx.stroke();
+
+        if (this.timelineData.length === 0) {
+            ctx.font = '14px Courier New';
+            ctx.fillStyle = '#6b7280';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('Timeline will appear here during scenario playback', width / 2, height / 2);
+            return;
+        }
+
+        // Draw timeline events
+        const eventWidth = (width - 100) / Math.max(this.timelineData.length, 10);
+
+        this.timelineData.forEach((event, index) => {
+            const x = 50 + index * eventWidth;
+            const y = height - 30 - (event.riskLevel / 100) * (height - 60);
+
+            // Draw point
+            let color = '#10b981';
+            if (event.riskLevel >= 70) color = '#ef4444';
+            else if (event.riskLevel >= 40) color = '#f59e0b';
+
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(x, y, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Draw line to next point
+            if (index < this.timelineData.length - 1) {
+                const nextEvent = this.timelineData[index + 1];
+                const nextX = 50 + (index + 1) * eventWidth;
+                const nextY = height - 30 - (nextEvent.riskLevel / 100) * (height - 60);
+
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.lineTo(nextX, nextY);
+                ctx.stroke();
+            }
+        });
+    }
+
+    /**
+     * Setup WebSocket callbacks
+     * @private
+     */
+    _setupWebSocketCallbacks() {
+        wsClient.on('onConnect', (data) => {
+            this.connectionStatus.textContent = 'CONNECTED';
+            this.connectionStatus.classList.remove('status-disconnected');
+            console.log('Connected to:', data.airport);
+        });
+
+        wsClient.on('onDisconnect', () => {
+            this.connectionStatus.textContent = 'DISCONNECTED';
+            this.connectionStatus.classList.add('status-disconnected');
+        });
+
+        wsClient.on('onAlert', (alert) => {
+            alertHandler.addAlert(alert);
+        });
+
+        wsClient.on('onStateUpdate', (state) => {
+            this.updateAirspaceState(state);
+        });
+
+        wsClient.on('onTransmissionProcessed', (data) => {
+            console.log('Transmission processed:', data);
+        });
+
+        wsClient.on('onError', (data) => {
+            console.error('WebSocket error:', data.error);
+        });
+    }
+
+    /**
+     * Setup control panel
+     * @private
+     */
+    _setupControlPanel() {
+        // Connect button
+        document.getElementById('connect-backend').addEventListener('click', () => {
+            const airport = document.getElementById('airport-select').value || 'KBOS';
+            wsClient.connect(airport);
+        });
+
+        // Run scenario button
+        document.getElementById('run-scenario').addEventListener('click', () => {
+            const scenario = document.getElementById('demo-scenario').value;
+            if (scenario) {
+                this.runDemoScenario(scenario);
+            } else {
+                alert('Please select a demo scenario');
+            }
+        });
+
+        // Clear state button
+        document.getElementById('clear-state').addEventListener('click', () => {
+            this.clearState();
+        });
+
+        // CTAF toggle
+        document.getElementById('toggle-ctaf').addEventListener('click', (e) => {
+            const isActive = e.target.classList.toggle('active');
+            this.runwayView.setCTAFMode(isActive);
+        });
+    }
+
+    /**
+     * Update airspace state
+     * @param {Object} state - Airspace state from backend
+     */
+    updateAirspaceState(state) {
+        this.airspaceState = state;
+
+        // Update aircraft count
+        if (state.aircraft) {
+            this.activeAircraft.textContent = Object.keys(state.aircraft).length;
+
+            // Convert aircraft state to runway view format
+            const aircraftArray = Object.entries(state.aircraft).map(([callsign, ac]) => ({
+                id: callsign,
+                callsign: callsign,
+                position: this._convertPosition(ac.position),
+                heading: this._calculateHeading(ac),
+                runway: ac.intentions?.runway || '09',
+                distance: ac.position?.distance || 0,
+                eta: this._estimateETA(ac),
+                status: this._determineAircraftStatus(ac)
+            }));
+
+            this.runwayView.updateAircraft(aircraftArray);
+            this._updateAircraftList(aircraftArray);
+        }
+
+        // Update risk score
+        if (state.risk_score !== undefined) {
+            this.updateRiskScore(state.risk_score);
+        }
+    }
+
+    /**
+     * Update aircraft list in sidebar
+     * @private
+     */
+    _updateAircraftList(aircraft) {
+        const listContainer = document.getElementById('aircraft-list');
+        if (!listContainer) return;
+
+        listContainer.innerHTML = '';
+
+        if (aircraft.length === 0) {
+            listContainer.innerHTML = '<div class="no-data-small">No aircraft</div>';
+            return;
+        }
+
+        aircraft.forEach(ac => {
+            const div = document.createElement('div');
+            div.className = `aircraft-item ${ac.status}`;
+            div.innerHTML = `
+                <div class="aircraft-callsign">${ac.callsign}</div>
+                <div class="aircraft-info">${ac.distance.toFixed(1)} NM • RWY ${ac.runway}</div>
+                <div class="aircraft-info">ETA ${ac.eta}s • ${this._getStatusText(ac.status)}</div>
+            `;
+            listContainer.appendChild(div);
+        });
+    }
+
+    /**
+     * Get status text
+     * @private
+     */
+    _getStatusText(status) {
+        switch (status) {
+            case 'safe': return '✓ Safe';
+            case 'caution': return '⚠ Caution';
+            case 'danger': return '⚠ DANGER';
+            default: return 'Unknown';
+        }
+    }
+
+    /**
+     * Update risk score
+     * @param {number} score - Risk score (0-100)
+     */
+    updateRiskScore(score) {
+        this.riskScore = Math.max(0, Math.min(100, score));
+        this.riskScoreValue.textContent = Math.round(this.riskScore);
+
+        // Update risk status text
+        let status, description, statusClass;
+        if (this.riskScore < 20) {
+            status = 'NORMAL';
+            description = 'All operations normal';
+            statusClass = 'risk-low';
+        } else if (this.riskScore < 40) {
+            status = 'ELEVATED';
+            description = 'Minor irregularities detected';
+            statusClass = 'risk-low';
+        } else if (this.riskScore < 70) {
+            status = 'WARNING';
+            description = 'Developing dangerous situation';
+            statusClass = 'risk-medium';
+        } else if (this.riskScore < 90) {
+            status = 'CRITICAL';
+            description = 'High collision risk - immediate action required';
+            statusClass = 'risk-high';
+        } else {
+            status = 'CATASTROPHIC';
+            description = 'Immediate collision risk - EMERGENCY';
+            statusClass = 'risk-critical';
+        }
+
+        this.riskStatus.textContent = status;
+        this.riskDescription.textContent = description;
+        this.riskStatus.className = `risk-status ${statusClass}`;
+
+        // Update risk meter
+        this._drawRiskMeter();
+
+        // Show collision zone on runway if risk is high
+        this.runwayView.setCollisionZone(this.riskScore > 75);
+    }
+
+    /**
+     * Add transmission to monitor
+     * @param {Object} transmission - Transmission object
+     */
+    addTransmission(transmission) {
+        this.transmissions.unshift(transmission);
+        if (this.transmissions.length > 20) {
+            this.transmissions = this.transmissions.slice(0, 20);
+        }
+        this._renderTransmissions();
+    }
+
+    /**
+     * Render transmissions
+     * @private
+     */
+    _renderTransmissions() {
+        this.communicationMonitor.innerHTML = '';
+
+        if (this.transmissions.length === 0) {
+            this.communicationMonitor.innerHTML = '<div class="no-data">Waiting for transmissions...</div>';
+            return;
+        }
+
+        this.transmissions.forEach(trans => {
+            const div = document.createElement('div');
+            const qualityClass = trans.quality || 'clear';
+            const dangerClass = trans.isDanger ? 'danger' : '';
+
+            div.className = `transmission ${qualityClass} ${dangerClass}`;
+            div.innerHTML = `
+                <div class="transmission-header">
+                    <span class="transmission-callsign">${trans.callsign || trans.speaker_type || 'Unknown'}</span>
+                    <span class="transmission-quality quality-${qualityClass}">${qualityClass}</span>
+                    <span class="transmission-time">${new Date(trans.timestamp).toLocaleTimeString()}</span>
+                </div>
+                <div class="transmission-message">${trans.transcript || trans.message}</div>
+            `;
+
+            this.communicationMonitor.appendChild(div);
+        });
+    }
+
+    /**
+     * Add detected pattern
+     * @param {Object} pattern - Pattern object
+     */
+    addPattern(pattern) {
+        this.patterns.unshift(pattern);
+        if (this.patterns.length > 10) {
+            this.patterns = this.patterns.slice(0, 10);
+        }
+        this._renderPatterns();
+    }
+
+    /**
+     * Render patterns
+     * @private
+     */
+    _renderPatterns() {
+        this.patternList.innerHTML = '';
+
+        if (this.patterns.length === 0) {
+            this.patternList.innerHTML = '<div class="no-data">No patterns detected</div>';
+            return;
+        }
+
+        this.patterns.forEach(pattern => {
+            const div = document.createElement('div');
+            div.className = 'pattern-item';
+            div.innerHTML = `
+                <div class="pattern-name">${pattern.type.replace(/_/g, ' ')}</div>
+                <div class="pattern-confidence">Confidence: ${(pattern.confidence * 100).toFixed(0)}%</div>
+                <div class="pattern-description">${pattern.description || 'Pattern detected in recent communications'}</div>
+            `;
+            this.patternList.appendChild(div);
+        });
+    }
+
+    /**
+     * Clear all state
+     */
+    clearState() {
+        this.transmissions = [];
+        this.patterns = [];
+        this.timelineData = [];
+        this.updateRiskScore(0);
+        this.runwayView.updateAircraft([]);
+        this.runwayView.setCollisionZone(false);
+        alertHandler.clearAlerts();
+        this._renderTransmissions();
+        this._renderPatterns();
+        console.log('State cleared');
+    }
+
+    /**
+     * Run demo scenario
+     * @param {string} scenario - Scenario ID
+     */
+    async runDemoScenario(scenario) {
+        if (this.demoRunning) {
+            console.log('Demo already running');
+            return;
+        }
+
+        this.demoRunning = true;
+        this.clearState();
+
+        console.log(`Running demo scenario: ${scenario}`);
+
+        // Build scenario timeline
+        const scenarios = {
+            sfo_2017: () => this._buildSFO2017Timeline(),
+            tenerife_1977: () => this._runTenerifeScenario(),
+            ctaf_opposite: () => this._buildCTAFTimeline(),
+            expectation_bias: () => this._runExpectationBiasScenario(),
+            similar_callsign: () => this._runSimilarCallsignScenario()
+        };
+
+        if (scenarios[scenario]) {
+            // Check if this is a timeline-based scenario
+            if (scenario === 'sfo_2017' || scenario === 'ctaf_opposite') {
+                const timeline = await scenarios[scenario]();
+                this._initializePlayback(timeline);
+                // Auto-play the scenario
+                const playBtn = document.getElementById('playback-play');
+                if (playBtn) {
+                    playBtn.click();
+                }
+            } else {
+                await scenarios[scenario]();
+            }
+        }
+
+        this.demoRunning = false;
+    }
+
+    /**
+     * Initialize playback system with scenario timeline
+     * @private
+     */
+    _initializePlayback(timeline) {
+        this.playbackState.scenarioData = timeline;
+        this.playbackState.currentTime = 0;
+        this.playbackState.duration = timeline.length > 0 ? timeline[timeline.length - 1].time : 0;
+        this.playbackState.playing = false;
+
+        // Update time display
+        this._updatePlaybackTime();
+        this._updatePlaybackSlider();
+
+        // Reset to beginning
+        this._scrubToTime(0);
+    }
+
+    /**
+     * Build SFO 2017 timeline for playback
+     * @private
+     */
+    _buildSFO2017Timeline() {
+        const timeline = [];
+
+        // T+0s: Initial state
+        timeline.push({
+            time: 0,
+            aircraft: [],
+            riskScore: 0
+        });
+
+        // T+1s: Tower clearance
+        timeline.push({
+            time: 1,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'Air Canada 759, runway 22 right, cleared to land',
+                quality: 'clear',
+                isDanger: false
+            }
+        });
+
+        // T+3s: AC759 readback
+        timeline.push({
+            time: 3,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'AC759',
+                transcript: 'Cleared to land runway 22 right, Air Canada 759',
+                quality: 'clear',
+                isDanger: false
+            },
+            riskScore: 15,
+            aircraft: [{
+                id: 'AC759',
+                callsign: 'AC759',
+                position: { x: 470, y: -470 },
+                heading: 220,
+                runway: '22R',
+                distance: 8,
+                eta: 180,
+                status: 'safe',
+                speed: 160,
+                altitude: 2400,
+                type: 'A320'
+            }]
+        });
+
+        // T+6s: AC759 sees lights
+        timeline.push({
+            time: 6,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'AC759',
+                transcript: 'Tower, Air Canada 759, we see the lights',
+                quality: 'clear',
+                isDanger: false
+            }
+        });
+
+        // T+8s: United 1 reports holding
+        timeline.push({
+            time: 8,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'United 1',
+                transcript: 'Tower, United 1, holding short 28 right on Charlie',
+                quality: 'clear',
+                isDanger: false
+            },
+            riskScore: 35,
+            aircraft: [
+                {
+                    id: 'AC759',
+                    callsign: 'AC759',
+                    position: { x: 280, y: -280 },
+                    heading: 220,
+                    runway: '22R',
+                    distance: 4,
+                    eta: 120,
+                    status: 'caution',
+                    speed: 145,
+                    altitude: 1200,
+                    type: 'A320'
+                },
+                {
+                    id: 'UAL1',
+                    callsign: 'UAL1',
+                    position: { x: -70, y: 30 },  // On taxiway Charlie (y = -3x/7), near runway
+                    heading: 40,
+                    runway: 'C',  // Taxiway Charlie
+                    distance: 0,
+                    eta: 0,
+                    status: 'safe',
+                    speed: 0,
+                    altitude: 0,
+                    type: 'B738'
+                }
+            ]
+        });
+
+        // T+11s: System detects taxiway confusion
+        timeline.push({
+            time: 11,
+            pattern: {
+                type: 'TAXIWAY_CONFUSION',
+                confidence: 0.78,
+                description: 'Aircraft appears to be lined up with taxiway Charlie instead of runway 28R'
+            },
+            alert: {
+                id: Date.now().toString() + '-1',
+                severity: 'WARNING',
+                message: 'POSSIBLE TAXIWAY ALIGNMENT',
+                description: 'AC759 may be aligned with taxiway instead of runway',
+                affected_aircraft: ['AC759'],
+                recommended_actions: ['Verify runway alignment'],
+                risk_score: 45,
+                confidence: 0.78
+            },
+            riskScore: 55
+        });
+
+        // T+13s: United 2 also holding
+        timeline.push({
+            time: 13,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'United 2',
+                transcript: 'United 2, also holding short on Charlie',
+                quality: 'clear',
+                isDanger: true
+            },
+            riskScore: 75,
+            aircraft: [
+                {
+                    id: 'AC759',
+                    callsign: 'AC759',
+                    position: { x: 100, y: -100 },
+                    heading: 220,
+                    runway: '22R',
+                    distance: 1.5,
+                    eta: 45,
+                    status: 'danger',
+                    speed: 135,
+                    altitude: 450,
+                    type: 'A320'
+                },
+                {
+                    id: 'UAL1',
+                    callsign: 'UAL1',
+                    position: { x: -100, y: 43 },  // On taxiway Charlie (y = -3x/7)
+                    heading: 40,
+                    runway: 'C',  // Taxiway Charlie
+                    distance: 0,
+                    eta: 0,
+                    status: 'caution',
+                    speed: 0,
+                    altitude: 0,
+                    type: 'B738'
+                },
+                {
+                    id: 'UAL2',
+                    callsign: 'UAL2',
+                    position: { x: -105, y: 45 },  // On taxiway Charlie (y = -3x/7), behind UAL1
+                    heading: 40,
+                    runway: 'C',  // Taxiway Charlie
+                    distance: 0,
+                    eta: 0,
+                    status: 'caution',
+                    speed: 0,
+                    altitude: 0,
+                    type: 'B739'
+                }
+            ]
+        });
+
+        // T+16s: CATASTROPHIC alert
+        timeline.push({
+            time: 16,
+            alert: {
+                id: Date.now().toString() + '-2',
+                severity: 'CATASTROPHIC',
+                message: 'RUNWAY INCURSION IMMINENT - TAXIWAY OVERFLIGHT',
+                description: 'AC759 is on final approach over Taxiway C with multiple aircraft present',
+                affected_aircraft: ['AC759', 'UAL1', 'UAL2'],
+                recommended_actions: [
+                    'AC759 - GO AROUND IMMEDIATELY',
+                    'Ground aircraft - REMAIN IN POSITION',
+                    'Emergency vehicles on standby'
+                ],
+                risk_score: 95,
+                confidence: 0.92
+            },
+            riskScore: 95,
+            collisionZone: true
+        });
+
+        // T+18s: Tower orders go-around
+        timeline.push({
+            time: 18,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'Air Canada 759, GO AROUND! GO AROUND!',
+                quality: 'urgent',
+                isDanger: true
+            }
+        });
+
+        // T+20s: AC759 executes go-around
+        timeline.push({
+            time: 20,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'AC759',
+                transcript: 'Going around, Air Canada 759',
+                quality: 'clear',
+                isDanger: true
+            },
+            aircraft: [
+                {
+                    id: 'AC759',
+                    callsign: 'AC759',
+                    position: { x: 50, y: -50 },
+                    heading: 220,
+                    runway: '22R',
+                    distance: 0.7,
+                    eta: 25,
+                    status: 'caution',
+                    speed: 140,
+                    altitude: 300,
+                    type: 'A320'
+                },
+                {
+                    id: 'UAL1',
+                    callsign: 'UAL1',
+                    position: { x: -70, y: 30 },  // On taxiway Charlie (y = -3x/7), near runway
+                    heading: 40,
+                    runway: 'C',  // Taxiway Charlie
+                    distance: 0,
+                    eta: 0,
+                    status: 'safe',
+                    speed: 0,
+                    altitude: 0,
+                    type: 'B738'
+                },
+                {
+                    id: 'UAL2',
+                    callsign: 'UAL2',
+                    position: { x: -120, y: 100 },
+                    heading: 40,
+                    runway: '22R',
+                    distance: 0,
+                    eta: 0,
+                    status: 'safe',
+                    speed: 0,
+                    altitude: 0,
+                    type: 'B739'
+                }
+            ],
+            riskScore: 45,
+            collisionZone: false
+        });
+
+        // T+25s: Crisis averted
+        timeline.push({
+            time: 25,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'Air Canada 759, fly runway heading, maintain 3000',
+                quality: 'clear',
+                isDanger: false
+            },
+            riskScore: 20,
+            aircraft: [
+                {
+                    id: 'AC759',
+                    callsign: 'AC759',
+                    position: { x: 0, y: 100 },
+                    heading: 40,
+                    runway: '22R',
+                    distance: 1.0,
+                    eta: 0,
+                    status: 'safe',
+                    speed: 150,
+                    altitude: 800,
+                    type: 'A320'
+                }
+            ]
+        });
+
+        return timeline;
+    }
+
+    /**
+     * SFO 2017 Near-Miss Scenario
+     * @private
+     */
+    async _runSFO2017Scenario() {
+        console.log('Running SFO 2017 scenario...');
+
+        // Simulation of the near-miss event
+        await this._delay(1000);
+
+        this.addTransmission({
+            timestamp: new Date().toISOString(),
+            callsign: 'Tower',
+            transcript: 'Air Canada 759, runway 22 right, cleared to land',
+            quality: 'clear',
+            isDanger: false
+        });
+
+        await this._delay(2000);
+
+        this.addTransmission({
+            timestamp: new Date().toISOString(),
+            callsign: 'AC759',
+            transcript: 'Cleared to land runway 22 right, Air Canada 759',
+            quality: 'clear',
+            isDanger: false
+        });
+
+        this.updateRiskScore(15);
+
+        // Add aircraft - AC759 approaching from the northeast for runway 22R (heading 220°)
+        // Scale: 100 pixels = 1 NM, so 8 NM = 800 pixels
+        // Heading 220° = southwest, so approach from northeast means positive X, negative Y
+        this.runwayView.updateAircraft([{
+            id: 'AC759',
+            callsign: 'AC759',
+            position: { x: 470, y: -470 },  // 8 NM northeast (diagonal on 40° approach)
+            heading: 220,  // Aligned with runway 22R (opposite of 40°)
+            runway: '22R',
+            distance: 8,
+            eta: 180,
+            status: 'safe',
+            speed: 160,      // Approach speed in knots
+            altitude: 2400,  // 8 NM out, ~3° glideslope = 2400ft
+            type: 'A320'     // Airbus A320
+        }]);
+
+        await this._delay(3000);
+
+        // Pilot confusion - lining up with taxiway instead
+        this.addTransmission({
+            timestamp: new Date().toISOString(),
+            callsign: 'AC759',
+            transcript: 'Tower, Air Canada 759, we see the lights',
+            quality: 'clear',
+            isDanger: false
+        });
+
+        await this._delay(2000);
+
+        // Aircraft on taxiway
+        this.addTransmission({
+            timestamp: new Date().toISOString(),
+            callsign: 'United 1',
+            transcript: 'Tower, United 1, holding short 28 right on Charlie',
+            quality: 'clear',
+            isDanger: false
+        });
+
+        this.updateRiskScore(35);
+
+        this.runwayView.updateAircraft([
+            {
+                id: 'AC759',
+                callsign: 'AC759',
+                position: { x: 280, y: -280 },  // 4 NM out (400 pixels diagonal)
+                heading: 220,  // Aligned with runway 22R
+                runway: '22R',
+                distance: 4,
+                eta: 120,
+                status: 'caution',
+                speed: 145,      // Slowing for approach
+                altitude: 1200,  // 4 NM out, ~1200ft on glideslope
+                type: 'A320'
+            },
+            {
+                id: 'UAL1',
+                callsign: 'UAL1',
+                position: { x: -100, y: 43 },  // On taxiway Charlie (y = -3x/7)
+                heading: 40,  // Facing down taxiway (parallel to 04L)
+                runway: 'C',  // Taxiway Charlie
+                distance: 0,
+                eta: 0,
+                status: 'safe',
+                speed: 0,        // Stationary
+                altitude: 0,     // On ground
+                type: 'B738'     // Boeing 737-800
+            }
+        ]);
+
+        await this._delay(3000);
+
+        // System detects alignment issue
+        this.addPattern({
+            type: 'TAXIWAY_CONFUSION',
+            confidence: 0.78,
+            description: 'Aircraft appears to be lined up with taxiway Charlie instead of runway 28R'
+        });
+
+        alertHandler.addAlert({
+            id: Date.now().toString(),
+            severity: 'WARNING',
+            message: 'POSSIBLE TAXIWAY ALIGNMENT',
+            description: 'AC759 may be aligned with taxiway instead of runway',
+            affected_aircraft: ['AC759'],
+            recommended_actions: ['Verify runway alignment'],
+            risk_score: 45,
+            confidence: 0.78
+        });
+
+        this.updateRiskScore(55);
+
+        await this._delay(2000);
+
+        // Multiple aircraft on taxiway
+        this.addTransmission({
+            timestamp: new Date().toISOString(),
+            callsign: 'United 2',
+            transcript: 'United 2, also holding short on Charlie',
+            quality: 'clear',
+            isDanger: true
+        });
+
+        this.updateRiskScore(75);
+
+        this.runwayView.updateAircraft([
+            {
+                id: 'AC759',
+                callsign: 'AC759',
+                position: { x: 100, y: -100 },  // 1.5 NM on short final (~150 pixels diagonal)
+                heading: 220,  // Should be aligned with runway, but lining up with taxiway
+                runway: '22R',
+                distance: 1.5,
+                eta: 45,
+                status: 'danger',
+                speed: 135,      // Final approach speed
+                altitude: 450,   // 1.5 NM out, ~450ft
+                type: 'A320'
+            },
+            {
+                id: 'UAL1',
+                callsign: 'UAL1',
+                position: { x: -100, y: 43 },  // On taxiway Charlie (y = -3x/7)
+                heading: 40,  // Facing down taxiway
+                runway: 'C',  // Taxiway Charlie
+                distance: 0,
+                eta: 0,
+                status: 'danger',
+                speed: 0,        // Stationary on taxiway
+                altitude: 0,     // On ground
+                type: 'B738'
+            },
+            {
+                id: 'UAL2',
+                callsign: 'UAL2',
+                position: { x: -150, y: 64 },  // On taxiway Charlie (y = -3x/7), behind UAL1
+                heading: 40,  // Facing down taxiway
+                runway: 'C',  // Taxiway Charlie
+                distance: 0,
+                eta: 0,
+                status: 'danger',
+                speed: 0,        // Stationary on taxiway
+                altitude: 0,     // On ground
+                type: 'B737'     // Boeing 737
+            }
+        ]);
+
+        await this._delay(2000);
+
+        // CATASTROPHIC alert
+        alertHandler.addAlert({
+            id: Date.now().toString(),
+            severity: 'CATASTROPHIC',
+            message: 'RUNWAY INCURSION IMMINENT - TAXIWAY OVERFLIGHT',
+            description: 'AC759 on approach to land on taxiway with 4 aircraft present',
+            affected_aircraft: ['AC759', 'UAL1', 'UAL2', 'UAL3', 'UAL4'],
+            recommended_actions: [
+                'AC759 - GO AROUND IMMEDIATELY',
+                'All aircraft on Charlie - REMAIN IN POSITION',
+                'Issue immediate go-around clearance'
+            ],
+            pattern_type: 'TAXIWAY_CONFUSION',
+            risk_score: 95,
+            confidence: 0.92
+        });
+
+        this.updateRiskScore(95);
+
+        await this._delay(3000);
+
+        // Go around issued
+        this.addTransmission({
+            timestamp: new Date().toISOString(),
+            callsign: 'Tower',
+            transcript: 'Air Canada 759, GO AROUND! GO AROUND!',
+            quality: 'clear',
+            isDanger: true
+        });
+
+        await this._delay(1000);
+
+        this.addTransmission({
+            timestamp: new Date().toISOString(),
+            callsign: 'AC759',
+            transcript: 'Going around, Air Canada 759',
+            quality: 'clear',
+            isDanger: false
+        });
+
+        this.updateRiskScore(20);
+
+        alertHandler.addAlert({
+            id: Date.now().toString(),
+            severity: 'INFO',
+            message: 'DISASTER PREVENTED',
+            description: 'Go-around executed successfully. Near-miss avoided.',
+            affected_aircraft: ['AC759'],
+            recommended_actions: ['Resume normal operations'],
+            risk_score: 20,
+            confidence: 1.0
+        });
+    }
+
+    /**
+     * CTAF Opposite Runway Scenario
+     * @private
+     */
+    /**
+     * Build CTAF timeline for playback
+     * @private
+     */
+    _buildCTAFTimeline() {
+        const timeline = [];
+
+        // T+0s: Enable CTAF mode
+        timeline.push({
+            time: 0,
+            aircraft: [],
+            riskScore: 0,
+            ctafMode: { enabled: true, activeRunway: '09' }
+        });
+
+        // T+1s: Cessna announces
+        timeline.push({
+            time: 1,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Cessna 123',
+                transcript: 'Podunk traffic, Cessna 123, 10 miles south, inbound for runway 04L, Podunk',
+                quality: 'clear',
+                isDanger: false
+            },
+            riskScore: 10,
+            aircraft: [{
+                id: 'C123',
+                callsign: 'C123',
+                position: { x: 0, y: 200 },
+                heading: 0,
+                runway: '04L',
+                distance: 10,
+                eta: 180,
+                status: 'safe',
+                speed: 90,
+                altitude: 1500,
+                type: 'C172'
+            }]
+        });
+
+        // T+4s: Cherokee enters pattern
+        timeline.push({
+            time: 4,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Cherokee 456',
+                transcript: 'Podunk traffic, Cherokee 456, entering downwind for runway 04L, Podunk',
+                quality: 'clear',
+                isDanger: false
+            },
+            riskScore: 15,
+            aircraft: [
+                {
+                    id: 'C123',
+                    callsign: 'C123',
+                    position: { x: -50, y: 150 },
+                    heading: 0,
+                    runway: '04L',
+                    distance: 7,
+                    eta: 150,
+                    status: 'safe',
+                    speed: 85,
+                    altitude: 1200,
+                    type: 'C172'
+                },
+                {
+                    id: 'PA456',
+                    callsign: 'PA456',
+                    position: { x: -200, y: -100 },
+                    heading: 90,
+                    runway: '04L',
+                    distance: 5,
+                    eta: 120,
+                    status: 'safe',
+                    speed: 80,
+                    altitude: 1000,
+                    type: 'PA28'
+                }
+            ]
+        });
+
+        // T+7s: Citation announces OPPOSITE runway
+        timeline.push({
+            time: 7,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Citation 789',
+                transcript: 'Podunk traffic, Citation 789, 8 miles out, straight in approach runway 22R, Podunk',
+                quality: 'clear',
+                isDanger: true
+            },
+            riskScore: 65,
+            pattern: {
+                type: 'CTAF_OPPOSITE_RUNWAY',
+                confidence: 0.95,
+                description: 'Aircraft operating on opposite ends of same runway without coordination'
+            },
+            alert: {
+                id: Date.now().toString() + '-ctaf1',
+                severity: 'CRITICAL',
+                message: 'OPPOSITE RUNWAY OPERATIONS DETECTED',
+                description: 'Citation 789 announcing runway 22R while traffic using runway 04L',
+                affected_aircraft: ['C123', 'PA456', 'CJ789'],
+                recommended_actions: [
+                    'Alert all traffic of opposite runway operations',
+                    'Advise Citation 789 of runway in use',
+                    'Monitor for head-on collision risk'
+                ],
+                risk_score: 85,
+                confidence: 0.95
+            },
+            aircraft: [
+                {
+                    id: 'C123',
+                    callsign: 'C123',
+                    position: { x: -80, y: 100 },
+                    heading: 40,
+                    runway: '04L',
+                    distance: 4,
+                    eta: 90,
+                    status: 'caution',
+                    speed: 80,
+                    altitude: 800,
+                    type: 'C172'
+                },
+                {
+                    id: 'PA456',
+                    callsign: 'PA456',
+                    position: { x: -150, y: -50 },
+                    heading: 40,
+                    runway: '04L',
+                    distance: 3,
+                    eta: 60,
+                    status: 'caution',
+                    speed: 75,
+                    altitude: 600,
+                    type: 'PA28'
+                },
+                {
+                    id: 'CJ789',
+                    callsign: 'CJ789',
+                    position: { x: 400, y: -400 },
+                    heading: 220,
+                    runway: '22R',
+                    distance: 8,
+                    eta: 120,
+                    status: 'danger',
+                    speed: 150,
+                    altitude: 2000,
+                    type: 'C550'
+                }
+            ]
+        });
+
+        // T+12s: Resolution
+        timeline.push({
+            time: 12,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Citation 789',
+                transcript: 'Citation 789, correcting, will circle and join for runway 04L',
+                quality: 'clear',
+                isDanger: false
+            },
+            riskScore: 25,
+            aircraft: [
+                {
+                    id: 'C123',
+                    callsign: 'C123',
+                    position: { x: -100, y: 50 },
+                    heading: 40,
+                    runway: '04L',
+                    distance: 2,
+                    eta: 45,
+                    status: 'safe',
+                    speed: 70,
+                    altitude: 400,
+                    type: 'C172'
+                },
+                {
+                    id: 'PA456',
+                    callsign: 'PA456',
+                    position: { x: -50, y: 0 },
+                    heading: 40,
+                    runway: '04L',
+                    distance: 1,
+                    eta: 20,
+                    status: 'safe',
+                    speed: 65,
+                    altitude: 200,
+                    type: 'PA28'
+                },
+                {
+                    id: 'CJ789',
+                    callsign: 'CJ789',
+                    position: { x: 200, y: -200 },
+                    heading: 90,
+                    runway: '04L',
+                    distance: 5,
+                    eta: 180,
+                    status: 'safe',
+                    speed: 120,
+                    altitude: 1500,
+                    type: 'C550'
+                }
+            ]
+        });
+
+        return timeline;
+    }
+
+    async _runCTAFOppositeScenario() {
+        console.log('Running CTAF opposite runway scenario...');
+
+        // Enable CTAF mode
+        document.getElementById('toggle-ctaf').classList.add('active');
+        this.runwayView.setCTAFMode(true, '09');
+
+        await this._delay(1000);
+
+        this.addTransmission({
+            timestamp: new Date().toISOString(),
+            callsign: 'Cessna 123',
+            transcript: 'Podunk traffic, Cessna 123, 10 miles south, inbound for runway 04L, Podunk',
+            quality: 'clear',
+            isDanger: false
+        });
+
+        this.updateRiskScore(10);
+
+        this.runwayView.updateAircraft([{
+            id: 'C123',
+            callsign: 'C123',
+            position: { x: 0, y: 200 },
+            heading: 0,
+            runway: '04L',
+            distance: 10,
+            eta: 180,
+            status: 'safe'
+        }]);
+
+        await this._delay(3000);
+
+        this.addTransmission({
+            timestamp: new Date().toISOString(),
+            callsign: 'Cherokee 456',
+            transcript: 'Podunk traffic, Cherokee 456, entering downwind for runway 04L, Podunk',
+            quality: 'clear',
+            isDanger: false
+        });
+
+        this.updateRiskScore(15);
+
+        this.runwayView.updateAircraft([
+            {
+                id: 'C123',
+                callsign: 'C123',
+                position: { x: -50, y: 150 },
+                heading: 0,
+                runway: '04L',
+                distance: 7,
+                eta: 150,
+                status: 'safe'
+            },
+            {
+                id: 'PA456',
+                callsign: 'PA456',
+                position: { x: -200, y: -100 },
+                heading: 90,
+                runway: '04L',
+                distance: 5,
+                eta: 120,
+                status: 'safe'
+            }
+        ]);
+
+        await this._delay(3000);
+
+        // Opposite runway!
+        this.addTransmission({
+            timestamp: new Date().toISOString(),
+            callsign: 'Citation 789',
+            transcript: 'Podunk traffic, Citation 789, 8 miles out, straight in approach runway 22R, Podunk',
+            quality: 'clear',
+            isDanger: true
+        });
+
+        this.updateRiskScore(65);
+
+        alertHandler.addAlert({
+            id: Date.now().toString(),
+            severity: 'CRITICAL',
+            message: 'OPPOSITE RUNWAY OPERATIONS DETECTED',
+            description: 'Citation 789 announcing runway 22R while traffic using runway 04L',
+            affected_aircraft: ['C123', 'PA456', 'CJ789'],
+            recommended_actions: [
+                'Alert all traffic of opposite runway operations',
+                'Advise Citation 789 of runway in use',
+                'Monitor for head-on collision risk'
+            ],
+            pattern_type: 'CTAF_OPPOSITE_RUNWAY',
+            risk_score: 85,
+            confidence: 0.95
+        });
+
+        this.addPattern({
+            type: 'CTAF_OPPOSITE_RUNWAY',
+            confidence: 0.95,
+            description: 'Aircraft operating on opposite ends of same runway without coordination'
+        });
+
+        this.runwayView.updateAircraft([
+            {
+                id: 'C123',
+                callsign: 'C123',
+                position: { x: -100, y: 100 },
+                heading: 0,
+                runway: '04L',
+                distance: 5,
+                eta: 100,
+                status: 'caution'
+            },
+            {
+                id: 'PA456',
+                callsign: 'PA456',
+                position: { x: -150, y: 0 },
+                heading: 180,
+                runway: '04L',
+                distance: 3,
+                eta: 80,
+                status: 'caution'
+            },
+            {
+                id: 'CJ789',
+                callsign: 'CJ789',
+                position: { x: 200, y: 0 },
+                heading: 270,
+                runway: '22R',
+                distance: 8,
+                eta: 120,
+                status: 'danger'
+            }
+        ]);
+
+        this.runwayView.setCollisionZone(true);
+
+        await this._delay(3000);
+
+        // Resolution
+        this.addTransmission({
+            timestamp: new Date().toISOString(),
+            callsign: 'Cessna 123',
+            transcript: 'Citation 789, be advised, we have two aircraft in the pattern for runway 04L',
+            quality: 'clear',
+            isDanger: false
+        });
+
+        await this._delay(1500);
+
+        this.addTransmission({
+            timestamp: new Date().toISOString(),
+            callsign: 'Citation 789',
+            transcript: 'Roger that, Citation 789 will circle and enter pattern for runway 04L',
+            quality: 'clear',
+            isDanger: false
+        });
+
+        this.updateRiskScore(25);
+
+        alertHandler.addAlert({
+            id: Date.now().toString(),
+            severity: 'INFO',
+            message: 'CONFLICT RESOLVED',
+            description: 'All aircraft now coordinated for runway 04L',
+            affected_aircraft: ['CJ789'],
+            recommended_actions: ['Continue normal CTAF operations'],
+            risk_score: 25,
+            confidence: 1.0
+        });
+
+        this.runwayView.setCollisionZone(false);
+    }
+
+    /**
+     * Helper: Delay function
+     * @private
+     */
+    _delay(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    /**
+     * Helper: Convert position from backend format
+     * @private
+     */
+    _convertPosition(position) {
+        if (!position) return { x: 0, y: 0 };
+
+        // Simple conversion - in production would use proper coordinate transformation
+        const distance = position.distance || 0;
+        const direction = position.direction || 'north';
+
+        let x = 0, y = 0;
+        switch (direction.toLowerCase()) {
+            case 'north': y = -distance * 30; break;
+            case 'south': y = distance * 30; break;
+            case 'east': x = distance * 30; break;
+            case 'west': x = -distance * 30; break;
+        }
+
+        return { x, y };
+    }
+
+    /**
+     * Helper: Calculate heading
+     * @private
+     */
+    _calculateHeading(aircraft) {
+        const runway = aircraft.intentions?.runway || '09';
+        const runwayHeadings = {
+            '09': 90, '27': 270,
+            '16': 160, '34': 340
+        };
+        return runwayHeadings[runway] || 0;
+    }
+
+    /**
+     * Helper: Estimate ETA
+     * @private
+     */
+    _estimateETA(aircraft) {
+        const distance = aircraft.position?.distance || 0;
+        return Math.round(distance * 30); // Rough estimate
+    }
+
+    /**
+     * Helper: Determine aircraft status
+     * @private
+     */
+    _determineAircraftStatus(aircraft) {
+        // Simple logic - would be more sophisticated in production
+        const distance = aircraft.position?.distance || 0;
+        if (distance < 2) return 'danger';
+        if (distance < 5) return 'caution';
+        return 'safe';
+    }
+
+    // Placeholder scenarios
+    async _runTenerifeScenario() {
+        console.log('Tenerife scenario not yet implemented');
+    }
+
+    async _runExpectationBiasScenario() {
+        console.log('Expectation bias scenario not yet implemented');
+    }
+
+    async _runSimilarCallsignScenario() {
+        console.log('Similar callsign scenario not yet implemented');
+    }
+}
+
+// Initialize dashboard when DOM is ready
+let dashboard;
+document.addEventListener('DOMContentLoaded', () => {
+    dashboard = new Dashboard();
+    console.log('Aviation Safety Monitor ready');
+});

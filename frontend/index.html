@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aviation Safety Monitor - Catastrophic Communication Detection</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <!-- Emergency Banner (Hidden by default) -->
+    <div id="emergency-banner" class="emergency-banner hidden">
+        <div class="emergency-content">
+            <div class="emergency-icon">⚠️</div>
+            <div class="emergency-text">
+                <div class="emergency-title">CATASTROPHIC ALERT</div>
+                <div id="emergency-message" class="emergency-message"></div>
+                <div id="emergency-action" class="emergency-action"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Dashboard Layout -->
+    <div class="dashboard-layout" id="main-container">
+
+        <!-- Top Bar -->
+        <header class="top-bar">
+            <div class="logo-section">
+                <h1 class="dashboard-title">AVIATION SAFETY MONITOR</h1>
+                <div class="subtitle">Real-Time Pattern Detection</div>
+            </div>
+            <div class="status-bar">
+                <div class="status-item">
+                    <span class="status-label">Airport</span>
+                    <span id="airport-code" class="status-value">KBOS</span>
+                </div>
+                <div class="status-item">
+                    <span class="status-label">Connection</span>
+                    <span id="connection-status" class="status-value status-disconnected">OFFLINE</span>
+                </div>
+                <div class="status-item">
+                    <span class="status-label">Aircraft</span>
+                    <span id="active-aircraft" class="status-value">0</span>
+                </div>
+                <div class="status-item">
+                    <span class="status-label">Alerts</span>
+                    <span id="active-alerts" class="status-value">0</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content Area (No Scrolling) -->
+        <div class="main-content">
+
+            <!-- Left Sidebar -->
+            <aside class="left-sidebar">
+                <!-- Risk Meter -->
+                <div class="panel risk-panel">
+                    <h3 class="panel-title">RISK LEVEL</h3>
+                    <div class="risk-gauge-container">
+                        <canvas id="risk-meter" width="180" height="120"></canvas>
+                        <div class="risk-value-display">
+                            <span id="risk-score-value" class="risk-number">0</span>
+                            <span class="risk-label">/ 100</span>
+                        </div>
+                        <div id="risk-status" class="risk-status-text">NORMAL</div>
+                        <div id="risk-description" class="risk-description-text">All systems nominal</div>
+                    </div>
+                </div>
+
+                <!-- Control Panel -->
+                <div class="panel control-panel">
+                    <h3 class="panel-title">CONTROLS</h3>
+                    <select id="demo-scenario" class="control-select">
+                        <option value="">Select Demo Scenario...</option>
+                        <option value="sfo_2017">SFO 2017 Near-Miss</option>
+                        <option value="ctaf_opposite">CTAF Opposite Runways</option>
+                        <option value="tenerife_1977">Tenerife 1977</option>
+                        <option value="expectation_bias">Expectation Bias</option>
+                        <option value="similar_callsign">Similar Callsigns</option>
+                    </select>
+                    <button id="run-scenario" class="control-btn primary">▶ RUN SCENARIO</button>
+                    <button id="connect-backend" class="control-btn success">📡 CONNECT</button>
+                    <button id="clear-state" class="control-btn danger">🔄 CLEAR</button>
+                    <button id="toggle-ctaf" class="control-btn">CTAF MODE</button>
+                </div>
+
+                <!-- Active Aircraft List -->
+                <div class="panel aircraft-panel">
+                    <h3 class="panel-title">ACTIVE AIRCRAFT</h3>
+                    <div id="aircraft-list" class="aircraft-list">
+                        <div class="no-data-small">No aircraft</div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Center Map View (Main Focus) -->
+            <main class="map-container">
+                <div class="map-header">
+                    <h2 class="map-title">AIRPORT AIRSPACE VIEW</h2>
+                    <div class="map-controls">
+                        <span id="runway-config" class="runway-label">RWY 09/27 • RWY 16/34</span>
+
+                        <!-- Playback Controls -->
+                        <div class="playback-controls">
+                            <button id="playback-play" class="map-btn" title="Play/Pause">▶</button>
+                            <input type="range" id="playback-slider" class="playback-slider" min="0" max="100" value="0">
+                            <span id="playback-time" class="playback-time">0:00 / 0:00</span>
+                            <select id="playback-speed" class="playback-speed-select">
+                                <option value="1">1x</option>
+                                <option value="2">2x</option>
+                            </select>
+                        </div>
+
+                        <!-- Zoom Controls -->
+                        <button id="zoom-in" class="map-btn" title="Zoom In">+</button>
+                        <button id="zoom-out" class="map-btn" title="Zoom Out">−</button>
+                        <span id="zoom-level" class="zoom-display" title="Radar Range (Nautical Miles)">5 NM</span>
+                    </div>
+                </div>
+                <div class="map-view">
+                    <canvas id="runway-canvas" width="1200" height="800"></canvas>
+                    <!-- Map Legend -->
+                    <div class="map-legend">
+                        <div class="legend-title">AIRCRAFT STATUS</div>
+                        <div class="legend-items">
+                            <div class="legend-item">
+                                <span class="legend-icon safe">✈</span>
+                                <span>Safe</span>
+                            </div>
+                            <div class="legend-item">
+                                <span class="legend-icon caution">✈</span>
+                                <span>Caution</span>
+                            </div>
+                            <div class="legend-item">
+                                <span class="legend-icon danger">✈</span>
+                                <span>Danger</span>
+                            </div>
+                        </div>
+                        <div class="legend-scale">
+                            <div class="scale-line"></div>
+                            <span>1 NM</span>
+                        </div>
+                    </div>
+                </div>
+            </main>
+
+            <!-- Right Sidebar -->
+            <aside class="right-sidebar">
+                <!-- Alerts -->
+                <div class="panel alerts-panel">
+                    <div class="panel-header">
+                        <h3 class="panel-title">ALERTS</h3>
+                        <div class="alert-filters">
+                            <button class="filter-btn active" data-filter="all">ALL</button>
+                            <button class="filter-btn" data-filter="CATASTROPHIC">!</button>
+                            <button class="filter-btn" data-filter="CRITICAL">⚠</button>
+                        </div>
+                    </div>
+                    <div class="alert-log" id="alert-log">
+                        <div class="no-data-small">No alerts</div>
+                    </div>
+                </div>
+
+                <!-- Communication Monitor -->
+                <div class="panel comms-panel">
+                    <h3 class="panel-title">TRANSMISSIONS</h3>
+                    <div class="communication-monitor" id="communication-monitor">
+                        <div class="no-data-small">Waiting for transmissions...</div>
+                    </div>
+                </div>
+
+                <!-- Pattern Detection -->
+                <div class="panel patterns-panel">
+                    <h3 class="panel-title">DETECTED PATTERNS</h3>
+                    <div class="pattern-list" id="pattern-list">
+                        <div class="no-data-small">No patterns detected</div>
+                    </div>
+                </div>
+            </aside>
+
+        </div>
+
+    </div>
+
+    <!-- Audio for alerts -->
+    <audio id="alert-sound" preload="auto">
+        <source src="assets/alert.mp3" type="audio/mpeg">
+    </audio>
+
+    <!-- Scripts -->
+    <script src="js/websocket.js"></script>
+    <script src="js/runway_view.js"></script>
+    <script src="js/alert_handler.js"></script>
+    <script src="js/dashboard.js"></script>
+</body>
+</html>
