@@ -238,9 +238,18 @@ class Dashboard {
             if (event.collisionZone !== undefined) latestCollisionZone = event.collisionZone;
         });
 
+        // Interpolate aircraft positions between timeline events for smooth movement
+        if (latestAircraft) {
+            latestAircraft = this._interpolateAircraftPositions(latestAircraft, time);
+        }
+
         // Apply the updates
         if (latestAircraft) {
             this.runwayView.updateAircraft(latestAircraft);
+            // Update aircraft count
+            this.activeAircraft.textContent = latestAircraft.length;
+            // Update aircraft list in sidebar
+            this._updateAircraftList(latestAircraft);
         }
         if (latestRiskScore !== null) {
             this.updateRiskScore(latestRiskScore);
@@ -282,6 +291,94 @@ class Dashboard {
         this.riskMeterCanvas = document.getElementById('risk-meter');
         this.riskMeterCtx = this.riskMeterCanvas.getContext('2d');
         this._drawRiskMeter();
+    }
+
+    /**
+     * Interpolate aircraft positions between timeline events
+     * Creates smooth movement by estimating positions based on speed and time
+     * @private
+     */
+    _interpolateAircraftPositions(aircraft, currentTime) {
+        // Find the previous and next timeline events with aircraft data
+        const allEvents = this.playbackState.scenarioData.filter(e => e.aircraft && e.aircraft.length > 0);
+
+        // Find the event before and after current time
+        let prevEvent = null;
+        let nextEvent = null;
+
+        for (let i = 0; i < allEvents.length; i++) {
+            if (allEvents[i].time <= currentTime) {
+                prevEvent = allEvents[i];
+            }
+            if (allEvents[i].time > currentTime && !nextEvent) {
+                nextEvent = allEvents[i];
+                break;
+            }
+        }
+
+        // If no next event, just return current aircraft (at end of timeline)
+        if (!nextEvent || !prevEvent) {
+            return aircraft;
+        }
+
+        // Calculate interpolation progress (0 to 1)
+        const timeDelta = nextEvent.time - prevEvent.time;
+        const progress = timeDelta > 0 ? (currentTime - prevEvent.time) / timeDelta : 0;
+
+        // Interpolate each aircraft
+        return aircraft.map(currentAircraft => {
+            // Find this aircraft in the next event
+            const nextAircraft = nextEvent.aircraft.find(a => a.id === currentAircraft.id);
+
+            if (!nextAircraft) {
+                // Aircraft not in next event, return as-is
+                return currentAircraft;
+            }
+
+            // Linear interpolation for position
+            const interpolatedX = currentAircraft.position.x +
+                (nextAircraft.position.x - currentAircraft.position.x) * progress;
+            const interpolatedY = currentAircraft.position.y +
+                (nextAircraft.position.y - currentAircraft.position.y) * progress;
+
+            // Linear interpolation for altitude (with deceleration curve for landing)
+            let interpolatedAltitude = currentAircraft.altitude;
+            if (nextAircraft.altitude !== currentAircraft.altitude) {
+                // Use ease-out curve for descent (more realistic)
+                const altProgress = 1 - Math.pow(1 - progress, 2);
+                interpolatedAltitude = currentAircraft.altitude +
+                    (nextAircraft.altitude - currentAircraft.altitude) * altProgress;
+            }
+
+            // Linear interpolation for speed (with deceleration for landing)
+            let interpolatedSpeed = currentAircraft.speed;
+            if (nextAircraft.speed !== currentAircraft.speed) {
+                // Use ease-out curve for deceleration
+                const speedProgress = 1 - Math.pow(1 - progress, 1.5);
+                interpolatedSpeed = currentAircraft.speed +
+                    (nextAircraft.speed - currentAircraft.speed) * speedProgress;
+            }
+
+            // Calculate interpolated distance from airport
+            const distX = interpolatedX;
+            const distY = interpolatedY;
+            const interpolatedDistance = Math.sqrt(distX * distX + distY * distY) / 200; // Convert pixels to NM
+
+            // Calculate interpolated ETA
+            const interpolatedEta = nextAircraft.eta + (currentTime - nextEvent.time);
+
+            return {
+                ...currentAircraft,
+                position: {
+                    x: interpolatedX,
+                    y: interpolatedY
+                },
+                altitude: Math.round(interpolatedAltitude),
+                speed: Math.round(interpolatedSpeed),
+                distance: interpolatedDistance,
+                eta: Math.max(0, Math.round(interpolatedEta))
+            };
+        });
     }
 
     /**
@@ -749,12 +846,13 @@ class Dashboard {
             tenerife_1977: () => this._buildTenerifeTimeline(),
             ctaf_opposite: () => this._buildCTAFTimeline(),
             expectation_bias: () => this._buildExpectationBiasTimeline(),
-            similar_callsign: () => this._buildSimilarCallsignTimeline()
+            similar_callsign: () => this._buildSimilarCallsignTimeline(),
+            normal_operations: () => this._buildNormalOperationsTimeline()
         };
 
         if (scenarios[scenario]) {
             // Check if this is a timeline-based scenario
-            const timelineScenarios = ['sfo_2017', 'ctaf_opposite', 'tenerife_1977', 'expectation_bias', 'similar_callsign'];
+            const timelineScenarios = ['sfo_2017', 'ctaf_opposite', 'tenerife_1977', 'expectation_bias', 'similar_callsign', 'normal_operations'];
             if (timelineScenarios.includes(scenario)) {
                 const timeline = await scenarios[scenario]();
                 this._initializePlayback(timeline);
@@ -1354,7 +1452,7 @@ class Dashboard {
             aircraft: [{
                 id: 'C123',
                 callsign: 'C123',
-                position: { x: -180, y: 430 },  // 10 NM south-southwest (heading toward 04L at 040°)
+                position: { x: -242, y: 242 },  // 10 NM on extended centerline for RWY04L (bearing 220° from airport)
                 heading: 40,  // Runway 04L heading
                 runway: '04L',
                 distance: 10,
@@ -1381,7 +1479,7 @@ class Dashboard {
                 {
                     id: 'C123',
                     callsign: 'C123',
-                    position: { x: -130, y: 310 },  // Closer, still on approach
+                    position: { x: -169, y: 169 },  // 7 NM on extended centerline for RWY04L
                     heading: 40,
                     runway: '04L',
                     distance: 7,
@@ -1441,7 +1539,7 @@ class Dashboard {
                 {
                     id: 'C123',
                     callsign: 'C123',
-                    position: { x: -80, y: 190 },  // On final for 04L
+                    position: { x: -97, y: 97 },  // 4 NM on extended centerline for RWY04L
                     heading: 40,
                     runway: '04L',
                     distance: 4,
@@ -1454,8 +1552,8 @@ class Dashboard {
                 {
                     id: 'PA456',
                     callsign: 'PA456',
-                    position: { x: 100, y: 50 },  // Turning base to final for 04L
-                    heading: 340,  // Turning from downwind to final
+                    position: { x: -24, y: 24 },  // Turning final for 04L (close to centerline)
+                    heading: 40,  // Now aligned with final approach
                     runway: '04L',
                     distance: 3,
                     eta: 60,
@@ -1467,7 +1565,7 @@ class Dashboard {
                 {
                     id: 'CJ789',
                     callsign: 'CJ789',
-                    position: { x: 360, y: -340 },  // Northeast, approaching for 22R (opposite!)
+                    position: { x: 194, y: -194 },  // 8 NM on extended centerline for RWY22R (bearing 040° from airport)
                     heading: 220,
                     runway: '22R',
                     distance: 8,
@@ -1495,7 +1593,7 @@ class Dashboard {
                 {
                     id: 'C123',
                     callsign: 'C123',
-                    position: { x: -50, y: 120 },  // Short final for 04L
+                    position: { x: -48, y: 48 },  // 2 NM on extended centerline for RWY04L
                     heading: 40,
                     runway: '04L',
                     distance: 2,
@@ -1508,7 +1606,7 @@ class Dashboard {
                 {
                     id: 'PA456',
                     callsign: 'PA456',
-                    position: { x: -20, y: 50 },  // Very short final for 04L
+                    position: { x: -24, y: 24 },  // 1 NM on extended centerline for RWY04L
                     heading: 40,
                     runway: '04L',
                     distance: 1,
@@ -2019,10 +2117,7 @@ class Dashboard {
             ]
         });
 
-        return {
-            timeline,
-            duration: 15
-        };
+        return timeline;
     }
 
     /**
@@ -2264,10 +2359,7 @@ class Dashboard {
             ]
         });
 
-        return {
-            timeline,
-            duration: 14
-        };
+        return timeline;
     }
 
     /**
@@ -2521,10 +2613,653 @@ class Dashboard {
             ]
         });
 
-        return {
-            timeline,
-            duration: 15
-        };
+        return timeline;
+    }
+
+    /**
+     * Build Normal Operations timeline - 4 aircraft landing consecutively on RWY04L
+     * @private
+     */
+    _buildNormalOperationsTimeline() {
+        const timeline = [];
+
+        // T+0s: Initial state
+        timeline.push({
+            time: 0,
+            aircraft: [],
+            riskScore: 0
+        });
+
+        // T+2s: First aircraft (Delta 1234) 10 miles out
+        timeline.push({
+            time: 2,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'Delta 1234, runway 04 left, cleared to land',
+                quality: 'clear',
+                isDanger: false
+            },
+            aircraft: [{
+                id: 'DAL1234',
+                callsign: 'DAL1234',
+                position: { x: -1286, y: 1532 },  // 10 NM on extended centerline for RWY04L
+                heading: 40,
+                runway: '04L',
+                distance: 10,
+                eta: 240,
+                status: 'safe',
+                speed: 150,
+                altitude: 3000,
+                type: 'B738'
+            }],
+            riskScore: 5
+        });
+
+        // T+5s: Delta 1234 readback
+        timeline.push({
+            time: 5,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'DAL1234',
+                transcript: 'Cleared to land runway 04 left, Delta 1234',
+                quality: 'clear',
+                isDanger: false
+            }
+        });
+
+        // T+10s: Delta 1234 at 7 miles, American 567 checking in
+        timeline.push({
+            time: 10,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'AAL567',
+                transcript: 'Tower, American 567, 15 miles southwest, inbound',
+                quality: 'clear',
+                isDanger: false
+            },
+            aircraft: [
+                {
+                    id: 'DAL1234',
+                    callsign: 'DAL1234',
+                    position: { x: -900, y: 1073 },  // 7 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 7,
+                    eta: 168,
+                    status: 'safe',
+                    speed: 145,
+                    altitude: 2100,
+                    type: 'B738'
+                },
+                {
+                    id: 'AAL567',
+                    callsign: 'AAL567',
+                    position: { x: -1928, y: 2298 },  // 15 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 15,
+                    eta: 360,
+                    status: 'safe',
+                    speed: 160,
+                    altitude: 4500,
+                    type: 'A321'
+                }
+            ],
+            riskScore: 10
+        });
+
+        // T+15s: Tower clears American 567
+        timeline.push({
+            time: 15,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'American 567, number two following Delta 737, runway 04 left, cleared to land',
+                quality: 'clear',
+                isDanger: false
+            }
+        });
+
+        // T+18s: American 567 readback
+        timeline.push({
+            time: 18,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'AAL567',
+                transcript: 'Number two, cleared to land runway 04 left, American 567',
+                quality: 'clear',
+                isDanger: false
+            }
+        });
+
+        // T+25s: Delta 1234 at 4 miles, United 890 checks in
+        timeline.push({
+            time: 25,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'UAL890',
+                transcript: 'Tower, United 890, 18 miles southwest',
+                quality: 'clear',
+                isDanger: false
+            },
+            aircraft: [
+                {
+                    id: 'DAL1234',
+                    callsign: 'DAL1234',
+                    position: { x: -514, y: 613 },  // 4 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 4,
+                    eta: 96,
+                    status: 'safe',
+                    speed: 140,
+                    altitude: 1200,
+                    type: 'B738'
+                },
+                {
+                    id: 'AAL567',
+                    callsign: 'AAL567',
+                    position: { x: -1414, y: 1685 },  // 11 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 11,
+                    eta: 264,
+                    status: 'safe',
+                    speed: 150,
+                    altitude: 3300,
+                    type: 'A321'
+                },
+                {
+                    id: 'UAL890',
+                    callsign: 'UAL890',
+                    position: { x: -2314, y: 2758 },  // 18 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 18,
+                    eta: 432,
+                    status: 'safe',
+                    speed: 165,
+                    altitude: 5400,
+                    type: 'B752'
+                }
+            ],
+            riskScore: 15
+        });
+
+        // T+30s: Tower clears United 890
+        timeline.push({
+            time: 30,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'United 890, number three, runway 04 left, cleared to land',
+                quality: 'clear',
+                isDanger: false
+            }
+        });
+
+        // T+40s: Delta 1234 on short final (1 mile)
+        timeline.push({
+            time: 40,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'DAL1234',
+                transcript: 'Delta 1234, short final runway 04 left',
+                quality: 'clear',
+                isDanger: false
+            },
+            aircraft: [
+                {
+                    id: 'DAL1234',
+                    callsign: 'DAL1234',
+                    position: { x: -129, y: 153 },  // 1 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 1,
+                    eta: 24,
+                    status: 'safe',
+                    speed: 130,
+                    altitude: 300,
+                    type: 'B738'
+                },
+                {
+                    id: 'AAL567',
+                    callsign: 'AAL567',
+                    position: { x: -1029, y: 1226 },  // 8 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 8,
+                    eta: 192,
+                    status: 'safe',
+                    speed: 145,
+                    altitude: 2400,
+                    type: 'A321'
+                },
+                {
+                    id: 'UAL890',
+                    callsign: 'UAL890',
+                    position: { x: -1928, y: 2298 },  // 15 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 15,
+                    eta: 360,
+                    status: 'safe',
+                    speed: 160,
+                    altitude: 4500,
+                    type: 'B752'
+                }
+            ],
+            riskScore: 10
+        });
+
+        // T+45s: Southwest 2345 checks in
+        timeline.push({
+            time: 45,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'SWA2345',
+                transcript: 'Tower, Southwest 2345, 20 miles southwest',
+                quality: 'clear',
+                isDanger: false
+            },
+            aircraft: [
+                {
+                    id: 'DAL1234',
+                    callsign: 'DAL1234',
+                    position: { x: -51, y: 61 },  // 0.4 NM on extended centerline for RWY04L (about to land)
+                    heading: 40,
+                    runway: '04L',
+                    distance: 0.4,
+                    eta: 10,
+                    status: 'safe',
+                    speed: 120,
+                    altitude: 100,
+                    type: 'B738'
+                },
+                {
+                    id: 'AAL567',
+                    callsign: 'AAL567',
+                    position: { x: -771, y: 919 },  // 6 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 6,
+                    eta: 144,
+                    status: 'safe',
+                    speed: 145,
+                    altitude: 1800,
+                    type: 'A321'
+                },
+                {
+                    id: 'UAL890',
+                    callsign: 'UAL890',
+                    position: { x: -1671, y: 1992 },  // 13 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 13,
+                    eta: 312,
+                    status: 'safe',
+                    speed: 160,
+                    altitude: 3900,
+                    type: 'B752'
+                },
+                {
+                    id: 'SWA2345',
+                    callsign: 'SWA2345',
+                    position: { x: -2571, y: 3064 },  // 20 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 20,
+                    eta: 480,
+                    status: 'safe',
+                    speed: 170,
+                    altitude: 6000,
+                    type: 'B737'
+                }
+            ],
+            riskScore: 20
+        });
+
+        // T+50s: Delta 1234 lands (now on ground)
+        timeline.push({
+            time: 50,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'Delta 1234, runway 04 left, contact ground point niner',
+                quality: 'clear',
+                isDanger: false
+            },
+            aircraft: [
+                {
+                    id: 'DAL1234',
+                    callsign: 'DAL1234',
+                    position: { x: 20, y: -20 },  // On runway, past threshold
+                    heading: 40,
+                    runway: '04L',
+                    distance: 0,
+                    eta: 0,
+                    status: 'safe',
+                    speed: 0,
+                    altitude: 0,  // On ground
+                    type: 'B738'
+                },
+                {
+                    id: 'AAL567',
+                    callsign: 'AAL567',
+                    position: { x: -643, y: 766 },  // 5 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 5,
+                    eta: 120,
+                    status: 'safe',
+                    speed: 145,
+                    altitude: 1500,
+                    type: 'A321'
+                },
+                {
+                    id: 'UAL890',
+                    callsign: 'UAL890',
+                    position: { x: -1414, y: 1685 },  // 11 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 11,
+                    eta: 264,
+                    status: 'safe',
+                    speed: 155,
+                    altitude: 3300,
+                    type: 'B752'
+                },
+                {
+                    id: 'SWA2345',
+                    callsign: 'SWA2345',
+                    position: { x: -2314, y: 2758 },  // 18 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 18,
+                    eta: 432,
+                    status: 'safe',
+                    speed: 165,
+                    altitude: 5400,
+                    type: 'B737'
+                }
+            ],
+            riskScore: 15
+        });
+
+        // T+55s: Tower clears Southwest 2345
+        timeline.push({
+            time: 55,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'Southwest 2345, number four, runway 04 left, cleared to land',
+                quality: 'clear',
+                isDanger: false
+            }
+        });
+
+        // T+65s: Delta 1234 exits runway, American 567 on final
+        timeline.push({
+            time: 65,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'DAL1234',
+                transcript: 'Ground point niner, Delta 1234, runway vacated',
+                quality: 'clear',
+                isDanger: false
+            },
+            aircraft: [
+                {
+                    id: 'AAL567',
+                    callsign: 'AAL567',
+                    position: { x: -257, y: 306 },  // 2 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 2,
+                    eta: 48,
+                    status: 'safe',
+                    speed: 135,
+                    altitude: 600,
+                    type: 'A321'
+                },
+                {
+                    id: 'UAL890',
+                    callsign: 'UAL890',
+                    position: { x: -1029, y: 1226 },  // 8 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 8,
+                    eta: 192,
+                    status: 'safe',
+                    speed: 150,
+                    altitude: 2400,
+                    type: 'B752'
+                },
+                {
+                    id: 'SWA2345',
+                    callsign: 'SWA2345',
+                    position: { x: -1928, y: 2298 },  // 15 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 15,
+                    eta: 360,
+                    status: 'safe',
+                    speed: 160,
+                    altitude: 4500,
+                    type: 'B737'
+                }
+            ],
+            riskScore: 10
+        });
+
+        // T+75s: American 567 lands
+        timeline.push({
+            time: 75,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'American 567, runway 04 left, contact ground point niner',
+                quality: 'clear',
+                isDanger: false
+            },
+            aircraft: [
+                {
+                    id: 'AAL567',
+                    callsign: 'AAL567',
+                    position: { x: 20, y: -20 },  // On runway, past threshold
+                    heading: 40,
+                    runway: '04L',
+                    distance: 0,
+                    eta: 0,
+                    status: 'safe',
+                    speed: 0,
+                    altitude: 0,  // On ground
+                    type: 'A321'
+                },
+                {
+                    id: 'UAL890',
+                    callsign: 'UAL890',
+                    position: { x: -771, y: 919 },  // 6 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 6,
+                    eta: 144,
+                    status: 'safe',
+                    speed: 145,
+                    altitude: 1800,
+                    type: 'B752'
+                },
+                {
+                    id: 'SWA2345',
+                    callsign: 'SWA2345',
+                    position: { x: -1671, y: 1992 },  // 13 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 13,
+                    eta: 312,
+                    status: 'safe',
+                    speed: 160,
+                    altitude: 3900,
+                    type: 'B737'
+                }
+            ],
+            riskScore: 10
+        });
+
+        // T+95s: United 890 on final, American 567 exits
+        timeline.push({
+            time: 95,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'AAL567',
+                transcript: 'Ground point niner, American 567, runway vacated',
+                quality: 'clear',
+                isDanger: false
+            },
+            aircraft: [
+                {
+                    id: 'UAL890',
+                    callsign: 'UAL890',
+                    position: { x: -257, y: 306 },  // 2 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 2,
+                    eta: 48,
+                    status: 'safe',
+                    speed: 135,
+                    altitude: 600,
+                    type: 'B752'
+                },
+                {
+                    id: 'SWA2345',
+                    callsign: 'SWA2345',
+                    position: { x: -1157, y: 1379 },  // 9 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 9,
+                    eta: 216,
+                    status: 'safe',
+                    speed: 155,
+                    altitude: 2700,
+                    type: 'B737'
+                }
+            ],
+            riskScore: 5
+        });
+
+        // T+105s: United 890 lands
+        timeline.push({
+            time: 105,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'United 890, runway 04 left, contact ground point niner',
+                quality: 'clear',
+                isDanger: false
+            },
+            aircraft: [
+                {
+                    id: 'UAL890',
+                    callsign: 'UAL890',
+                    position: { x: 20, y: -20 },  // On runway, past threshold
+                    heading: 40,
+                    runway: '04L',
+                    distance: 0,
+                    eta: 0,
+                    status: 'safe',
+                    speed: 0,
+                    altitude: 0,  // On ground
+                    type: 'B752'
+                },
+                {
+                    id: 'SWA2345',
+                    callsign: 'SWA2345',
+                    position: { x: -771, y: 919 },  // 6 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 6,
+                    eta: 144,
+                    status: 'safe',
+                    speed: 145,
+                    altitude: 1800,
+                    type: 'B737'
+                }
+            ],
+            riskScore: 5
+        });
+
+        // T+125s: United 890 exits, Southwest 2345 on final
+        timeline.push({
+            time: 125,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'UAL890',
+                transcript: 'Ground point niner, United 890, runway vacated',
+                quality: 'clear',
+                isDanger: false
+            },
+            aircraft: [
+                {
+                    id: 'SWA2345',
+                    callsign: 'SWA2345',
+                    position: { x: -257, y: 306 },  // 2 NM on extended centerline for RWY04L
+                    heading: 40,
+                    runway: '04L',
+                    distance: 2,
+                    eta: 48,
+                    status: 'safe',
+                    speed: 135,
+                    altitude: 600,
+                    type: 'B737'
+                }
+            ],
+            riskScore: 5
+        });
+
+        // T+135s: Southwest 2345 lands
+        timeline.push({
+            time: 135,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'Southwest 2345, runway 04 left, contact ground point niner',
+                quality: 'clear',
+                isDanger: false
+            },
+            aircraft: [
+                {
+                    id: 'SWA2345',
+                    callsign: 'SWA2345',
+                    position: { x: 20, y: -20 },  // On runway, past threshold
+                    heading: 40,
+                    runway: '04L',
+                    distance: 0,
+                    eta: 0,
+                    status: 'safe',
+                    speed: 0,
+                    altitude: 0,  // On ground
+                    type: 'B737'
+                }
+            ],
+            riskScore: 0
+        });
+
+        // T+150s: Southwest 2345 exits - all clear
+        timeline.push({
+            time: 150,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'SWA2345',
+                transcript: 'Ground point niner, Southwest 2345, runway vacated',
+                quality: 'clear',
+                isDanger: false
+            },
+            aircraft: [],
+            riskScore: 0
+        });
+
+        return timeline;
     }
 }
 

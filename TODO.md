@@ -1,19 +1,20 @@
 # Flight Traffic Detection - TODO & Known Issues
 
-## CURRENT STATUS (Session 1 - 2025-11-14)
+## CURRENT STATUS (Session 2 - 2025-11-14)
 
 ### Recently Completed
-- 2025-11-14: **Session 1 - Configuration Setup & Bug Fixes**
-  - Updated CLAUDE.md and .claude/ configuration for Aviation Safety Monitor project
-  - Converted all 5 scenarios to timeline-based playback (Tenerife 1977, Expectation Bias, Similar Callsign)
-  - Verified aircraft rotation formula (`90 - heading`) with test visualization
-  - Fixed CTAF aircraft positioning for RWY04L approaches (now geographically accurate)
-  - Expanded collision zone from 0.5 NM to 1.5 NM radius
-  - Changed default zoom from 5 NM to 2 NM for better visualization
-  - (Frontend fully functional with playback controls, 3 commits made)
+- 2025-11-14: **Session 2 - Normal Operations Scenario & User Feedback Fixes**
+  - Created "Normal Operations" scenario with 4 aircraft landing consecutively on RWY04L
+  - Fixed CTAF Opposite Runway scenario aircraft alignment (all aircraft now align velocity vectors with runways)
+  - Fixed aircraft position calculations to use correct pixelsPerNM scale (200 instead of 35.3)
+  - Fixed collision zone radius from 1.5 NM to 1.0 NM for better visualization
+  - Made velocity vector length scale with aircraft speed (0.8x multiplier, max 200px)
+  - Fixed active aircraft count and list display during playback
+  - Implemented smooth aircraft interpolation between timeline events with realistic deceleration curves
+  - (All frontend visualization bugs resolved, ready for backend implementation)
 
 ### In Progress
-- None - Frontend Phase 1 complete, ready for Phase 2 (Backend Pattern Detection)
+- None - Frontend Phase 1 complete with all user feedback addressed
 
 ### Next Steps
 1. Begin Phase 2: Core Detection - Implement AirspaceStateTracker class
@@ -317,26 +318,31 @@ None currently - all critical issues have been addressed.
 
 ## Session Notes
 
-### Decisions Made
-- Chose to use `90 - heading` formula for aircraft rotation
-- Positioned ground aircraft at (-70, 30) and (-105, 45) for realism
-- Kept velocity vectors hidden for stationary aircraft (speed=0)
-- Used timeline-based playback for new scenarios (SFO, CTAF)
-- Emergency banner height reduced to 60px to stay in header
+### Session 1 - 2025-11-14 (Initial Setup)
+**Focus**: Configuration and timeline-based playback conversion
+**Completed**:
+- CLAUDE.md and slash commands configured
+- All 5 scenarios converted to timeline-based playback
+- Aircraft rotation formula verified (`90 - heading`)
+- CTAF positioning fixed, collision zone adjusted
+**Decisions**: Timeline-based playback, `90 - heading` rotation formula
+**Challenges**: Canvas Y-axis flip, velocity vector positioning
+**Next Session**: User feedback implementation
 
-### Challenges Encountered
-- Aircraft rotation direction was incorrect initially
-- Velocity vector pointing from wrong location (side vs nose)
-- Ground aircraft positioned too far from airport
-- Zoom scaling didn't affect aircraft/taxiways initially
-- Emergency banner overlapped main content area
-
-### Lessons Learned
-- Canvas Y-axis pointing down affects rotation direction
-- Need to apply same coordinate transformation to both aircraft and vectors
-- Timeline-based scenarios more maintainable than async/await chains
-- Scale factor must be applied to ALL pixel-based positions
-- Testing with multiple scenarios reveals edge cases
+### Session 2 - 2025-11-14 (User Feedback & Polish)
+**Focus**: Normal Operations scenario and visualization bug fixes
+**Completed**:
+- Created Normal Operations scenario (4 aircraft landing consecutively)
+- Fixed aircraft position calculations (200 px/NM scale)
+- Implemented smooth interpolation between timeline events
+- Fixed active aircraft list display
+- Made velocity vectors scale with speed
+- Reduced collision zone to 1.0 NM
+- Fixed CTAF aircraft alignment with runways
+**Quality Metrics**: All frontend bugs resolved, smooth playback achieved
+**Decisions**: Linear interpolation with ease-out curves for realism
+**Challenges**: Position scale mismatch (35.3 vs 200 px/NM), sporadic display bugs
+**Next Session**: Begin Phase 2 - Backend pattern detection
 
 ---
 

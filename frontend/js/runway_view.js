@@ -494,7 +494,7 @@ class RunwayView {
      * @private
      */
     _drawCollisionZone() {
-        const radius = 1.5 * this.pixelsPerNM; // 1.5 NM collision zone (covers airport runways and taxiways)
+        const radius = 1.0 * this.pixelsPerNM; // 1.0 NM collision zone
         const scale = this._getScaleFactor();
         const x = this.collisionPoint ? this.centerX + this.collisionPoint.x * scale : this.centerX;
         const y = this.collisionPoint ? this.centerY + this.collisionPoint.y * scale : this.centerY;
@@ -688,9 +688,10 @@ class RunwayView {
 
         // Draw velocity vector (projected path) - professional ATC-style
         if (distance > 0.05 || (speed && speed > 10)) {  // Show for moving or approaching aircraft
-            // Longer vectors for better visibility
-            const baseLength = speed && speed > 30 ? speed * 1.5 : distance * 35;
-            const vectorLength = Math.min(baseLength, 180);  // Max 180px (was 120px)
+            // Vector length scales with speed: faster aircraft have longer vectors
+            // Typical speeds: 60-90 kts (slow GA), 130-160 kts (approach speed), 250+ kts (cruise)
+            const baseLength = speed && speed > 10 ? speed * 0.8 : distance * 35;
+            const vectorLength = Math.min(baseLength, 200);  // Max 200px
 
             // Calculate nose position (aircraft nose is at (0, -size * 0.9) in rotated coords)
             // In rotated space: nose at (0, -size*0.9), which is "up" in the aircraft's frame

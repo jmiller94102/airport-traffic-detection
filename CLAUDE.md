@@ -41,6 +41,135 @@ When starting a new session or recovering context:
 
 ---
 
+## PRP-BASED DEVELOPMENT WORKFLOW
+
+**CRITICAL for Structured Implementation**: Phase 2-6 use PRP (Product Requirement Prompt) framework for validated, step-by-step development.
+
+### What is a PRP?
+
+**PRP = Product Requirement Prompt**: A detailed, executable implementation guide for a specific component.
+
+Each PRP contains:
+- **Objective** and success criteria
+- **Implementation steps** with code examples
+- **Validation checkpoints** (sub-agent reviews)
+- **Quality gates** (code quality, testing, security, pattern accuracy, performance)
+- **Testing strategy** with coverage targets
+- **Completion checklist**
+
+### PRP Workflow Options
+
+**Option 1: Fully Automated (Recommended for Speed)**
+```bash
+/execute-phase phase-2
+```
+- Auto-generates all PRPs in the phase from TASKS.md
+- Executes sequentially with full validation
+- Updates TASKS.md automatically
+- Stops on first failure with clear next steps
+
+**Option 2: Manual (Recommended for Learning)**
+```bash
+/generate-prp PRP-011       # Generate implementation guide
+/execute-prp PRPs/backend/prp-011-aviation-parser.md  # Execute step-by-step
+```
+
+**Option 3: Partial Automation (Balanced)**
+```bash
+/execute-phase PRP-011 to PRP-012  # Execute specific range
+# Review results, then continue with:
+/execute-phase PRP-013 to PRP-014
+```
+
+### PRP Structure for Aviation Safety Monitor
+
+**Phase 2: Core Detection** (4 PRPs)
+- **PRP-011**: Aviation Communication Parser (src/core/parser.py)
+- **PRP-012**: Airspace State Tracker (src/core/state_tracker.py)
+- **PRP-013**: Catastrophic Pattern Detector (src/core/pattern_detector.py)
+- **PRP-014**: Risk Scoring Engine (src/core/risk_analyzer.py)
+
+**Phase 3: CTAF Intelligence** (3 PRPs)
+- **PRP-015**: CTAF Monitor (src/core/ctaf_monitor.py)
+- **PRP-016**: Runway Consensus Detection
+- **PRP-017**: Position Conflict Detection
+
+**Phase 4: State Management** (3 PRPs)
+- **PRP-018**: Sequence Risk Analyzer
+- **PRP-019**: Expectation Bias Chain Detection
+- **PRP-020**: SQLite Persistence Layer
+
+**Phase 5: Dashboard Integration** (2 PRPs)
+- **PRP-021**: WebSocket Backend Handler
+- **PRP-022**: Frontend WebSocket Client Integration
+
+**Phase 6: Demo** (1 PRP)
+- **PRP-023**: Real Incident Recreation Scripts
+
+### Key Workflow Features
+
+1. **Reference MASTER_PLAN.md**: Each PRP references specific sections of project-requirements.md for detailed specs
+   - Example: "See project-requirements.md lines 453-677 for pattern detection algorithms"
+
+2. **6 MANDATORY Validation Checkpoints**:
+   - After each major implementation step → Code quality validation
+   - After database/state changes → State consistency validation
+   - After security code → Security vulnerability validation
+   - After API integration → Resilience validation
+   - After performance code → Performance optimization validation
+   - **Before commit** → Comprehensive final validation (MANDATORY)
+
+3. **5 Quality Gates (ALL PRPs MUST PASS)**:
+   - **Gate 1**: Code Quality ✓ (linting, type checking)
+   - **Gate 2**: Testing ✓ (>80% coverage, all passing)
+   - **Gate 3**: Security ✓ (input validation, no secrets committed)
+   - **Gate 4**: Pattern Detection Accuracy ✓ (AVIATION-SPECIFIC)
+     - All catastrophic patterns detectable
+     - False positive rate <5%
+     - Real incident validation (Tenerife 1977, SFO 2017, Singapore 006)
+     - Processing time <500ms per transmission
+   - **Gate 5**: Performance ✓ (response times, resource usage)
+
+4. **Project-Specific Rules**: Applied to relevant PRPs
+   - Rule 1: Real-Time Performance Requirements (all backend PRPs)
+   - Rule 2: Pattern Detection Accuracy (PRP-013, PRP-015, PRP-019)
+   - Rule 3: Aviation Phraseology Parsing (PRP-011)
+   - Rule 4: Frontend Coordinate System (frontend PRPs)
+   - Rule 5: Scenario Timeline Format (demo PRPs)
+
+### PRP Execution Workflow
+
+When you execute a PRP (via `/execute-prp` or `/execute-phase`):
+
+1. **Setup**: Read PRP, create TodoWrite task list, check dependencies
+2. **Implementation**: Follow step-by-step instructions with code examples
+3. **Testing**: Write tests after each significant feature (unit + integration + scenario)
+4. **Validation**: Run sub-agent validation at checkpoints (MANDATORY)
+5. **Quality Gates**: Pass all 5 gates before continuing
+6. **Documentation**: Update README, API docs, code comments
+7. **Commit**: Git commit with PRP reference
+8. **Progress**: Update TASKS.md with completion status
+
+### Error Handling
+
+If **any** validation fails or quality gate fails:
+- **STOP** immediately (do NOT continue to next PRP)
+- Mark PRP as "blocked" in TASKS.md
+- Document specific issue
+- Provide clear next steps for resolution
+- Can resume with `/execute-phase --continue` after fixing
+
+### Benefits for Aviation Safety Monitor
+
+1. **Validation-First**: Catches aviation safety bugs early
+2. **Pattern Accuracy**: Gate 4 ensures catastrophic patterns are detected
+3. **Performance Guaranteed**: Gate 5 ensures <500ms processing
+4. **Test Coverage**: Real incident scenarios tested (Tenerife, SFO 2017, etc.)
+5. **Progress Tracking**: TASKS.md shows clear status of all PRPs
+6. **Context Recovery**: Can `/clear` and resume anytime
+
+---
+
 ## CONTEXT EFFICIENCY RULES
 
 **CRITICAL for Hackathon Development**: These rules keep sessions under token limits
