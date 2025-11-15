@@ -746,15 +746,16 @@ class Dashboard {
         // Build scenario timeline
         const scenarios = {
             sfo_2017: () => this._buildSFO2017Timeline(),
-            tenerife_1977: () => this._runTenerifeScenario(),
+            tenerife_1977: () => this._buildTenerifeTimeline(),
             ctaf_opposite: () => this._buildCTAFTimeline(),
-            expectation_bias: () => this._runExpectationBiasScenario(),
-            similar_callsign: () => this._runSimilarCallsignScenario()
+            expectation_bias: () => this._buildExpectationBiasTimeline(),
+            similar_callsign: () => this._buildSimilarCallsignTimeline()
         };
 
         if (scenarios[scenario]) {
             // Check if this is a timeline-based scenario
-            if (scenario === 'sfo_2017' || scenario === 'ctaf_opposite') {
+            const timelineScenarios = ['sfo_2017', 'ctaf_opposite', 'tenerife_1977', 'expectation_bias', 'similar_callsign'];
+            if (timelineScenarios.includes(scenario)) {
                 const timeline = await scenarios[scenario]();
                 this._initializePlayback(timeline);
                 // Auto-play the scenario
@@ -1772,17 +1773,758 @@ class Dashboard {
         return 'safe';
     }
 
-    // Placeholder scenarios
-    async _runTenerifeScenario() {
-        console.log('Tenerife scenario not yet implemented');
+    /**
+     * Build Tenerife 1977 timeline for playback
+     * Recreates the deadliest aviation accident: Expectation bias + blocked transmission
+     */
+    _buildTenerifeTimeline() {
+        const timeline = [];
+
+        // T+0s: Initial state - foggy conditions
+        timeline.push({
+            time: 0,
+            aircraft: [],
+            riskScore: 0
+        });
+
+        // T+2s: KLM 4805 at runway threshold
+        timeline.push({
+            time: 2,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'KLM4805',
+                transcript: 'KLM 4805, we are ready for takeoff',
+                quality: 'clear',
+                isDanger: false
+            },
+            riskScore: 20,
+            aircraft: [{
+                id: 'KLM4805',
+                callsign: 'KLM4805',
+                position: { x: -450, y: 0 },  // West end of runway 30
+                heading: 90,  // Facing east along runway
+                runway: '30',
+                distance: 0,
+                eta: 0,
+                status: 'safe',
+                speed: 0,
+                altitude: 0,
+                type: 'B747'
+            }]
+        });
+
+        // T+4s: Tower's ambiguous response (critical moment #1)
+        timeline.push({
+            time: 4,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'KLM 4805, uh, you are cleared to the Papa Beacon...', // Not takeoff clearance!
+                quality: 'clear',
+                isDanger: true  // Ambiguous phraseology
+            },
+            riskScore: 45
+        });
+
+        // T+6s: KLM starts takeoff roll (expectation bias)
+        timeline.push({
+            time: 6,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'KLM4805',
+                transcript: 'We are now at takeoff',  // Non-standard phraseology
+                quality: 'clear',
+                isDanger: true
+            },
+            riskScore: 70,
+            aircraft: [{
+                id: 'KLM4805',
+                callsign: 'KLM4805',
+                position: { x: -350, y: 0 },
+                heading: 90,
+                runway: '30',
+                distance: 0,
+                eta: 0,
+                status: 'caution',
+                speed: 50,  // Accelerating
+                altitude: 0,
+                type: 'B747'
+            }]
+        });
+
+        // T+7s: PanAm reports still on runway (BLOCKED by KLM transmission!)
+        timeline.push({
+            time: 7,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'PAA1736',
+                transcript: 'No, uh, we are still taxiing down the runway!', // Simultaneous with KLM
+                quality: 'blocked',  // CRITICAL: Blocked transmission
+                isDanger: true
+            },
+            riskScore: 85,
+            aircraft: [
+                {
+                    id: 'KLM4805',
+                    callsign: 'KLM4805',
+                    position: { x: -250, y: 0 },
+                    heading: 90,
+                    runway: '30',
+                    distance: 0,
+                    eta: 0,
+                    status: 'danger',
+                    speed: 80,
+                    altitude: 0,
+                    type: 'B747'
+                },
+                {
+                    id: 'PAA1736',
+                    callsign: 'PAA1736',
+                    position: { x: 100, y: 0 },  // On same runway!
+                    heading: 90,
+                    runway: '30',
+                    distance: 0,
+                    eta: 0,
+                    status: 'danger',
+                    speed: 10,  // Slow taxi
+                    altitude: 0,
+                    type: 'B747'
+                }
+            ]
+        });
+
+        // T+9s: Tower tries to confirm (too late)
+        timeline.push({
+            time: 9,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'KLM 4805, stand by for takeoff, I will call you',
+                quality: 'clear',
+                isDanger: true
+            },
+            riskScore: 90,
+            aircraft: [
+                {
+                    id: 'KLM4805',
+                    callsign: 'KLM4805',
+                    position: { x: -100, y: 0 },
+                    heading: 90,
+                    runway: '30',
+                    distance: 0,
+                    eta: 0,
+                    status: 'danger',
+                    speed: 120,  // High speed
+                    altitude: 0,
+                    type: 'B747'
+                },
+                {
+                    id: 'PAA1736',
+                    callsign: 'PAA1736',
+                    position: { x: 150, y: 0 },
+                    heading: 90,
+                    runway: '30',
+                    distance: 0,
+                    eta: 0,
+                    status: 'danger',
+                    speed: 10,
+                    altitude: 0,
+                    type: 'B747'
+                }
+            ]
+        });
+
+        // T+12s: CATASTROPHIC - Collision imminent
+        timeline.push({
+            time: 12,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'PAA1736',
+                transcript: 'GET OFF! GET OFF! GET OFF!',
+                quality: 'clear',
+                isDanger: true
+            },
+            riskScore: 100,
+            alert: {
+                severity: 'CATASTROPHIC',
+                message: 'RUNWAY INCURSION - BOTH AIRCRAFT ON SAME RUNWAY',
+                actions: ['REJECT TAKEOFF IMMEDIATELY', 'VACATE RUNWAY', 'EMERGENCY STOP']
+            },
+            aircraft: [
+                {
+                    id: 'KLM4805',
+                    callsign: 'KLM4805',
+                    position: { x: 50, y: 0 },
+                    heading: 90,
+                    runway: '30',
+                    distance: 0,
+                    eta: 0,
+                    status: 'danger',
+                    speed: 150,  // Near rotation speed
+                    altitude: 0,
+                    type: 'B747'
+                },
+                {
+                    id: 'PAA1736',
+                    callsign: 'PAA1736',
+                    position: { x: 200, y: 0 },
+                    heading: 90,
+                    runway: '30',
+                    distance: 0,
+                    eta: 0,
+                    status: 'danger',
+                    speed: 15,
+                    altitude: 0,
+                    type: 'B747'
+                }
+            ]
+        });
+
+        // T+15s: Impact point (historical accident)
+        timeline.push({
+            time: 15,
+            riskScore: 100,
+            alert: {
+                severity: 'CATASTROPHIC',
+                message: 'COLLISION ZONE - This scenario ended with 583 fatalities',
+                actions: ['Historical incident: March 27, 1977', 'Cause: Expectation bias + blocked transmission']
+            },
+            aircraft: [
+                {
+                    id: 'KLM4805',
+                    callsign: 'KLM4805',
+                    position: { x: 150, y: 0 },
+                    heading: 90,
+                    runway: '30',
+                    distance: 0,
+                    eta: 0,
+                    status: 'danger',
+                    speed: 160,
+                    altitude: 15,  // Attempted rotation
+                    type: 'B747'
+                },
+                {
+                    id: 'PAA1736',
+                    callsign: 'PAA1736',
+                    position: { x: 230, y: 0 },
+                    heading: 90,
+                    runway: '30',
+                    distance: 0,
+                    eta: 0,
+                    status: 'danger',
+                    speed: 20,
+                    altitude: 0,
+                    type: 'B747'
+                }
+            ]
+        });
+
+        return {
+            timeline,
+            duration: 15
+        };
     }
 
-    async _runExpectationBiasScenario() {
-        console.log('Expectation bias scenario not yet implemented');
+    /**
+     * Build Expectation Bias timeline for playback
+     * Shows how multiple missed readbacks compound into catastrophic risk
+     */
+    _buildExpectationBiasTimeline() {
+        const timeline = [];
+
+        // T+0s: Initial state
+        timeline.push({
+            time: 0,
+            aircraft: [],
+            riskScore: 0
+        });
+
+        // T+2s: Aircraft N123AB approaching
+        timeline.push({
+            time: 2,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'N123AB, hold short runway 27 at Alpha',
+                quality: 'clear',
+                isDanger: false
+            },
+            riskScore: 10,
+            aircraft: [{
+                id: 'N123AB',
+                callsign: 'N123AB',
+                position: { x: -200, y: 100 },  // Approaching runway
+                heading: 135,  // Southeast
+                runway: '27',
+                distance: 2,
+                eta: 60,
+                status: 'safe',
+                speed: 15,
+                altitude: 0,
+                type: 'C172'
+            }]
+        });
+
+        // T+4s: No readback (missed readback #1)
+        timeline.push({
+            time: 4,
+            riskScore: 30,
+            alert: {
+                severity: 'WARNING',
+                message: 'Missing readback: N123AB did not acknowledge hold short instruction',
+                actions: ['Verify pilot received instruction', 'Repeat clearance']
+            }
+        });
+
+        // T+6s: Another aircraft cleared for takeoff
+        timeline.push({
+            time: 6,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'N456CD, runway 27, cleared for takeoff',
+                quality: 'clear',
+                isDanger: false
+            },
+            riskScore: 40,
+            aircraft: [
+                {
+                    id: 'N123AB',
+                    callsign: 'N123AB',
+                    position: { x: -150, y: 75 },
+                    heading: 135,
+                    runway: '27',
+                    distance: 1.5,
+                    eta: 45,
+                    status: 'caution',
+                    speed: 15,
+                    altitude: 0,
+                    type: 'C172'
+                },
+                {
+                    id: 'N456CD',
+                    callsign: 'N456CD',
+                    position: { x: -400, y: 0 },  // At threshold
+                    heading: 90,
+                    runway: '27',
+                    distance: 0,
+                    eta: 0,
+                    status: 'safe',
+                    speed: 0,
+                    altitude: 0,
+                    type: 'C182'
+                }
+            ]
+        });
+
+        // T+8s: Garbled transmission (communication quality degradation)
+        timeline.push({
+            time: 8,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'N456CD',
+                transcript: '[garbled]...cleared...takeoff',
+                quality: 'garbled',
+                isDanger: true
+            },
+            riskScore: 55,
+            alert: {
+                severity: 'WARNING',
+                message: 'Garbled transmission - readback unclear',
+                actions: ['Request pilot repeat', 'Verify clearance understood']
+            }
+        });
+
+        // T+10s: N456CD starts takeoff roll (expects clearance)
+        timeline.push({
+            time: 10,
+            riskScore: 70,
+            aircraft: [
+                {
+                    id: 'N123AB',
+                    callsign: 'N123AB',
+                    position: { x: -100, y: 50 },  // Still approaching
+                    heading: 135,
+                    runway: '27',
+                    distance: 1,
+                    eta: 30,
+                    status: 'caution',
+                    speed: 15,
+                    altitude: 0,
+                    type: 'C172'
+                },
+                {
+                    id: 'N456CD',
+                    callsign: 'N456CD',
+                    position: { x: -300, y: 0 },  // Rolling
+                    heading: 90,
+                    runway: '27',
+                    distance: 0,
+                    eta: 0,
+                    status: 'caution',
+                    speed: 40,
+                    altitude: 0,
+                    type: 'C182'
+                }
+            ]
+        });
+
+        // T+12s: N123AB crosses runway (missed hold short!)
+        timeline.push({
+            time: 12,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'N123AB',
+                transcript: 'N123AB crossing runway 27',  // Too late!
+                quality: 'clear',
+                isDanger: true
+            },
+            riskScore: 90,
+            alert: {
+                severity: 'CRITICAL',
+                message: 'RUNWAY INCURSION - Aircraft crossing active runway',
+                actions: ['ABORT TAKEOFF', 'STOP ALL RUNWAY OPERATIONS']
+            },
+            aircraft: [
+                {
+                    id: 'N123AB',
+                    callsign: 'N123AB',
+                    position: { x: -50, y: 10 },  // Crossing runway!
+                    heading: 135,
+                    runway: '27',
+                    distance: 0,
+                    eta: 0,
+                    status: 'danger',
+                    speed: 15,
+                    altitude: 0,
+                    type: 'C172'
+                },
+                {
+                    id: 'N456CD',
+                    callsign: 'N456CD',
+                    position: { x: -150, y: 0 },  // Accelerating toward incursion
+                    heading: 90,
+                    runway: '27',
+                    distance: 0,
+                    eta: 0,
+                    status: 'danger',
+                    speed: 65,
+                    altitude: 0,
+                    type: 'C182'
+                }
+            ]
+        });
+
+        // T+14s: CATASTROPHIC - Collision imminent
+        timeline.push({
+            time: 14,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'N456CD, ABORT TAKEOFF! ABORT!',
+                quality: 'clear',
+                isDanger: true
+            },
+            riskScore: 100,
+            alert: {
+                severity: 'CATASTROPHIC',
+                message: 'COLLISION IMMINENT - Expectation bias chain',
+                actions: [
+                    'Emergency braking',
+                    'Sequence: Missed readback → Garbled comm → Expectation bias → Incursion'
+                ]
+            },
+            aircraft: [
+                {
+                    id: 'N123AB',
+                    callsign: 'N123AB',
+                    position: { x: -20, y: 5 },  // On runway
+                    heading: 135,
+                    runway: '27',
+                    distance: 0,
+                    eta: 0,
+                    status: 'danger',
+                    speed: 15,
+                    altitude: 0,
+                    type: 'C172'
+                },
+                {
+                    id: 'N456CD',
+                    callsign: 'N456CD',
+                    position: { x: -60, y: 0 },  // Close to collision
+                    heading: 90,
+                    runway: '27',
+                    distance: 0,
+                    eta: 0,
+                    status: 'danger',
+                    speed: 75,
+                    altitude: 0,
+                    type: 'C182'
+                }
+            ]
+        });
+
+        return {
+            timeline,
+            duration: 14
+        };
     }
 
-    async _runSimilarCallsignScenario() {
-        console.log('Similar callsign scenario not yet implemented');
+    /**
+     * Build Similar Callsign timeline for playback
+     * Shows risk of phonetically similar callsigns causing misaddressed clearances
+     */
+    _buildSimilarCallsignTimeline() {
+        const timeline = [];
+
+        // T+0s: Initial state
+        timeline.push({
+            time: 0,
+            aircraft: [],
+            riskScore: 0
+        });
+
+        // T+2s: N123AB and N123BC both on frequency
+        timeline.push({
+            time: 2,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'N123AB',
+                transcript: 'Tower, N123AB, 10 miles north, inbound',
+                quality: 'clear',
+                isDanger: false
+            },
+            riskScore: 15,
+            alert: {
+                severity: 'INFO',
+                message: 'Similar callsigns detected: N123AB and N123BC (Levenshtein distance: 1)',
+                actions: ['Monitor for misaddressed clearances', 'Use full callsigns']
+            },
+            aircraft: [{
+                id: 'N123AB',
+                callsign: 'N123AB',
+                position: { x: 0, y: -500 },  // 10 NM north
+                heading: 180,  // Inbound south
+                runway: '27',
+                distance: 10,
+                eta: 300,
+                status: 'safe',
+                speed: 120,
+                altitude: 3000,
+                type: 'C172'
+            }]
+        });
+
+        // T+4s: N123BC also checks in
+        timeline.push({
+            time: 4,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'N123BC',
+                transcript: 'Tower, N123BC, 8 miles south, inbound',
+                quality: 'clear',
+                isDanger: false
+            },
+            riskScore: 35,
+            aircraft: [
+                {
+                    id: 'N123AB',
+                    callsign: 'N123AB',
+                    position: { x: 0, y: -450 },
+                    heading: 180,
+                    runway: '27',
+                    distance: 9,
+                    eta: 270,
+                    status: 'safe',
+                    speed: 120,
+                    altitude: 2800,
+                    type: 'C172'
+                },
+                {
+                    id: 'N123BC',
+                    callsign: 'N123BC',
+                    position: { x: 0, y: 400 },  // 8 NM south
+                    heading: 0,  // Inbound north
+                    runway: '27',
+                    distance: 8,
+                    eta: 240,
+                    status: 'safe',
+                    speed: 110,
+                    altitude: 2500,
+                    type: 'C182'
+                }
+            ]
+        });
+
+        // T+6s: Tower clears "N123" (ambiguous - which one?)
+        timeline.push({
+            time: 6,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'N123, runway 27, cleared to land',  // AMBIGUOUS!
+                quality: 'clear',
+                isDanger: true
+            },
+            riskScore: 60,
+            alert: {
+                severity: 'WARNING',
+                message: 'Ambiguous callsign clearance - which N123?',
+                actions: ['Use full callsigns', 'Verify which aircraft was addressed']
+            }
+        });
+
+        // T+8s: BOTH aircraft read back (confusion!)
+        timeline.push({
+            time: 8,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'N123AB',
+                transcript: 'Cleared to land runway 27, N123AB',
+                quality: 'clear',
+                isDanger: true
+            },
+            riskScore: 75,
+            aircraft: [
+                {
+                    id: 'N123AB',
+                    callsign: 'N123AB',
+                    position: { x: 0, y: -350 },
+                    heading: 180,
+                    runway: '27',
+                    distance: 7,
+                    eta: 210,
+                    status: 'caution',
+                    speed: 120,
+                    altitude: 2200,
+                    type: 'C172'
+                },
+                {
+                    id: 'N123BC',
+                    callsign: 'N123BC',
+                    position: { x: 0, y: 350 },
+                    heading: 0,
+                    runway: '27',
+                    distance: 7,
+                    eta: 210,
+                    status: 'caution',
+                    speed: 110,
+                    altitude: 2200,
+                    type: 'C182'
+                }
+            ]
+        });
+
+        // T+9s: N123BC also reads back
+        timeline.push({
+            time: 9,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'N123BC',
+                transcript: 'Cleared to land runway 27, N123BC',
+                quality: 'clear',
+                isDanger: true
+            },
+            riskScore: 85,
+            alert: {
+                severity: 'CRITICAL',
+                message: 'BOTH aircraft acknowledged same clearance!',
+                actions: ['Clarify clearance immediately', 'Verify only one aircraft cleared']
+            }
+        });
+
+        // T+12s: Both aircraft on final approach (head-on!)
+        timeline.push({
+            time: 12,
+            riskScore: 95,
+            alert: {
+                severity: 'CATASTROPHIC',
+                message: 'HEAD-ON COLLISION RISK - Both aircraft on opposite approaches',
+                actions: ['GO AROUND IMMEDIATELY', 'Separate aircraft', 'Clarify clearances']
+            },
+            aircraft: [
+                {
+                    id: 'N123AB',
+                    callsign: 'N123AB',
+                    position: { x: 0, y: -200 },  // North side final
+                    heading: 180,
+                    runway: '27',
+                    distance: 4,
+                    eta: 120,
+                    status: 'danger',
+                    speed: 90,
+                    altitude: 1000,
+                    type: 'C172'
+                },
+                {
+                    id: 'N123BC',
+                    callsign: 'N123BC',
+                    position: { x: 0, y: 200 },  // South side final (opposite!)
+                    heading: 0,
+                    runway: '27',
+                    distance: 4,
+                    eta: 130,
+                    status: 'danger',
+                    speed: 85,
+                    altitude: 1000,
+                    type: 'C182'
+                }
+            ]
+        });
+
+        // T+15s: Tower realizes mistake
+        timeline.push({
+            time: 15,
+            transmission: {
+                timestamp: new Date().toISOString(),
+                callsign: 'Tower',
+                transcript: 'ALL AIRCRAFT GO AROUND! N123AB and N123BC, GO AROUND!',
+                quality: 'clear',
+                isDanger: true
+            },
+            riskScore: 100,
+            alert: {
+                severity: 'CATASTROPHIC',
+                message: 'Emergency go-around - Similar callsign confusion',
+                actions: [
+                    'Immediate separation required',
+                    'Lesson: Always use full, distinct callsigns'
+                ]
+            },
+            aircraft: [
+                {
+                    id: 'N123AB',
+                    callsign: 'N123AB',
+                    position: { x: 0, y: -100 },
+                    heading: 180,
+                    runway: '27',
+                    distance: 2,
+                    eta: 60,
+                    status: 'danger',
+                    speed: 85,
+                    altitude: 500,
+                    type: 'C172'
+                },
+                {
+                    id: 'N123BC',
+                    callsign: 'N123BC',
+                    position: { x: 0, y: 100 },
+                    heading: 0,
+                    runway: '27',
+                    distance: 2,
+                    eta: 70,
+                    status: 'danger',
+                    speed: 80,
+                    altitude: 500,
+                    type: 'C182'
+                }
+            ]
+        });
+
+        return {
+            timeline,
+            duration: 15
+        };
     }
 }
 
