@@ -1,28 +1,51 @@
 # Flight Traffic Detection - TODO & Known Issues
 
+## CURRENT STATUS (Session 1 - 2025-11-14)
+
+### Recently Completed
+- 2025-11-14: **Session 1 - Configuration Setup & Bug Fixes**
+  - Updated CLAUDE.md and .claude/ configuration for Aviation Safety Monitor project
+  - Converted all 5 scenarios to timeline-based playback (Tenerife 1977, Expectation Bias, Similar Callsign)
+  - Verified aircraft rotation formula (`90 - heading`) with test visualization
+  - Fixed CTAF aircraft positioning for RWY04L approaches (now geographically accurate)
+  - Expanded collision zone from 0.5 NM to 1.5 NM radius
+  - Changed default zoom from 5 NM to 2 NM for better visualization
+  - (Frontend fully functional with playback controls, 3 commits made)
+
+### In Progress
+- None - Frontend Phase 1 complete, ready for Phase 2 (Backend Pattern Detection)
+
+### Next Steps
+1. Begin Phase 2: Core Detection - Implement AirspaceStateTracker class
+2. Implement CatastrophicPatternDetector (top 3 patterns)
+3. Add risk scoring function with compound risk calculation
+
+### Blockers
+None currently
+
+---
+
 ## Next Steps / Incomplete Tasks
 
 ### High Priority
 
-#### 1. **Complete Timeline Conversion for Remaining Scenarios**
-- [ ] Convert `_runTenerifeScenario()` to timeline-based
-- [ ] Convert `_runExpectationBiasScenario()` to timeline-based
-- [ ] Convert `_runSimilarCallsignScenario()` to timeline-based
-- **Why:** Only SFO 2017 and CTAF scenarios work with playback controls
-- **Impact:** Other scenarios won't have playback functionality
+#### 1. **Complete Timeline Conversion for Remaining Scenarios** ✅ COMPLETED (2025-11-14)
+- [x] Convert `_runTenerifeScenario()` to timeline-based
+- [x] Convert `_runExpectationBiasScenario()` to timeline-based
+- [x] Convert `_runSimilarCallsignScenario()` to timeline-based
+- **Status:** All 5 scenarios now support playback controls
 
-#### 2. **Verify Aircraft Velocity Vector Accuracy**
-- [ ] Test with multiple headings (0°, 90°, 180°, 270°)
-- [ ] Verify vector points in correct direction of flight
-- [ ] Check vector length scaling is appropriate for speed
-- **Issue:** Recent formula change (`90 - heading`) needs thorough testing
-- **Status:** Partially tested, needs validation with all scenarios
+#### 2. **Verify Aircraft Velocity Vector Accuracy** ✅ COMPLETED (2025-11-14)
+- [x] Test with multiple headings (0°, 90°, 180°, 270°)
+- [x] Verify vector points in correct direction of flight
+- [x] Check vector length scaling is appropriate for speed
+- **Status:** Formula `90 - heading` verified correct, test file created
 
-#### 3. **Adjust Taxiway Charlie Visibility**
-- [ ] Verify taxiway line is visible at all zoom levels
-- [ ] Check if taxiway should be closer to/further from runways
-- [ ] Validate real-world accuracy of taxiway positioning
-- **Note:** Current position from `(-350, 150)` to `(350, -150)` may need adjustment
+#### 3. **Fix CTAF Aircraft Positioning** ✅ COMPLETED (2025-11-14)
+- [x] Fixed aircraft approaching RWY04L (heading 040°) positioning
+- [x] Aircraft now positioned correctly south-southwest heading northeast
+- [x] All traffic patterns geographically accurate
+- **Status:** CTAF scenario now shows correct approach paths
 
 ### Medium Priority
 
