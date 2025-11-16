@@ -822,3 +822,149 @@ body.emergency-active .top-bar {
         display: none;  /* Hide on mobile for now */
     }
 }
+
+/* View Mode Toggle */
+.view-mode-toggle {
+    display: flex;
+    gap: 5px;
+    margin-bottom: 15px;
+}
+
+.view-btn {
+    flex: 1;
+    padding: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #ffffff;
+    cursor: pointer;
+    border-radius: 4px;
+    font-size: 13px;
+    transition: all 0.2s;
+}
+
+.view-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.4);
+}
+
+.view-btn.active {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    border-color: #667eea;
+    font-weight: 600;
+}
+
+/* Flight Track Stats */
+.flight-stats {
+    padding: 10px;
+}
+
+.stat-item {
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 13px;
+}
+
+.stat-item:last-child {
+    border-bottom: none;
+}
+
+.events-list {
+    margin-top: 15px;
+}
+
+.events-list h4 {
+    color: #00ff88;
+    margin-bottom: 10px;
+    font-size: 14px;
+}
+
+.event-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 8px;
+    margin: 4px 0;
+    background: rgba(0, 0, 0, 0.3);
+    border-left: 3px solid #666;
+    border-radius: 3px;
+    font-size: 12px;
+}
+
+.event-item.event-takeoff {
+    border-left-color: #00ff00;
+}
+
+.event-item.event-landing {
+    border-left-color: #ff0000;
+}
+
+.event-item.event-turn {
+    border-left-color: #ffaa00;
+}
+
+.event-item.event-climb {
+    border-left-color: #0088ff;
+}
+
+.event-item.event-descent {
+    border-left-color: #ff8800;
+}
+
+.event-time {
+    font-family: 'Courier New', monospace;
+    color: #aaa;
+}
+
+.event-desc {
+    flex: 1;
+    margin-left: 10px;
+    color: #fff;
+}
+
+.more-events {
+    text-align: center;
+    padding: 8px;
+    color: #888;
+    font-style: italic;
+    font-size: 12px;
+}
+
+/* Transcription animations */
+@keyframes slideIn {
+    from {
+        opacity: 0;
+        transform: translateX(-20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+.transmission-item {
+    animation: slideIn 0.3s ease-out;
+}
+
+/* Audio indicator */
+.audio-playing {
+    position: relative;
+}
+
+.audio-playing::before {
+    content: '🔊';
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    font-size: 14px;
+    animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+    0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.5;
+        transform: scale(1.1);
+    }
+}

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Quick Test</title>
+    <style>
+        body { background: #1a1a2e; color: white; padding: 40px; font-family: Arial; }
+        button { padding: 15px 30px; margin: 10px; font-size: 16px; cursor: pointer; }
+        select { padding: 10px; margin: 10px; font-size: 16px; width: 300px; }
+        .active { background: #667eea; color: white; border: 2px solid white; }
+    </style>
+</head>
+<body>
+    <h1>🧪 Dropdown Test</h1>
+    
+    <div>
+        <button id="btn-airspace" class="active">🛬 AIRSPACE</button>
+        <button id="btn-flight">📍 FLIGHT TRACK</button>
+    </div>
+
+    <select id="scenario-select">
+        <option>Select Demo Scenario...</option>
+        <option>SFO 2017 Near-Miss</option>
+    </select>
+
+    <select id="flight-select" style="display:none;">
+        <option value="">Load Flight Track...</option>
+        <option value="log_240505_132633_KHAF.csv">KHAF Flight (May 5, 2024)</option>
+    </select>
+
+    <script>
+        const btnAirspace = document.getElementById('btn-airspace');
+        const btnFlight = document.getElementById('btn-flight');
+        const scenarioSelect = document.getElementById('scenario-select');
+        const flightSelect = document.getElementById('flight-select');
+
+        btnFlight.addEventListener('click', () => {
+            console.log('FLIGHT TRACK clicked');
+            btnFlight.classList.add('active');
+            btnAirspace.classList.remove('active');
+            scenarioSelect.style.display = 'none';
+            flightSelect.style.display = 'block';
+        });
+
+        btnAirspace.addEventListener('click', () => {
+            console.log('AIRSPACE clicked');
+            btnAirspace.classList.add('active');
+            btnFlight.classList.remove('active');
+            scenarioSelect.style.display = 'block';
+            flightSelect.style.display = 'none';
+        });
+
+        flightSelect.addEventListener('change', async (e) => {
+            const filename = e.target.value;
+            if (filename) {
+                alert('Loading: ' + filename);
+                try {
+                    const response = await fetch(`http://localhost:5001/api/flight/${filename}`);
+                    const data = await response.json();
+                    alert(`Loaded ${data.track.length} GPS points!`);
+                } catch (error) {
+                    alert('Error: ' + error.message);
+                }
+            }
+        });
+    </script>
+</body>
+</html>
